@@ -8,7 +8,9 @@ import { createStore } from './store.js';
 import { el, scheduled } from './ui/dom.js';
 import { openDialog } from './ui/dialog.js';
 import { richText } from './ui/text.js';
+import * as composer from './ui/composer.js';
 import * as header from './ui/header.js';
+import * as messages from './ui/messages.js';
 import * as rail from './ui/rail.js';
 import * as sidebar from './ui/sidebar.js';
 import * as welcome from './ui/welcome.js';
@@ -95,6 +97,33 @@ const app = {
     shell.dataset.panel = shell.dataset.panel === name ? '' : name ?? '';
   },
 
+  /** Carries out what parseInput() returned. */
+  perform(actions, { replyTo } = {}) {
+    const { networkId, bufferKey } = store.active;
+    const session = app.session;
+    for (const action of actions) {
+      switch (action.type) {
+        case 'say': case 'action':
+          session.send(action.target, action.text, { action: action.type === 'action', replyTo });
+          replyTo = undefined; // only the first line of a paste is the reply
+          break;
+        case 'raw': session.raw(action.line); break;
+        case 'open':
+          if (action.target.startsWith('#')) session.join(action.target);
+          else app.openChat(action.target);
+          break;
+        case 'browse': app.browse(); break;
+        case 'quit': session.disconnect(action.text); break;
+        case 'error': store.addMessage(networkId, bufferKey, { kind: 'error', time: Date.now(), text: action.text }); break;
+      }
+    }
+  },
+  openChat(nick) {
+    const { networkId } = store.active;
+    store.openBuffer(networkId, nick, 'dm').atStart = true;
+    app.open(networkId, nick);
+  },
+
   addBanner(banner) { app.banners = [...app.banners.filter(b => b.id !== banner.id), banner]; app.emit('banners'); },
   removeBanner(id) { app.banners = app.banners.filter(b => b.id !== id); app.emit('banners'); },
 
@@ -158,5 +187,7 @@ offerLink();
 rail.mount($('.rail'), app);
 sidebar.mount($('.sidebar'), app);
 header.mount({ header: $('.channel-header'), banners: $('.banners') }, app);
+messages.mount($('.messages'), app);
+composer.mount($('.composer'), app);
 welcome.mount($('#welcome'), app);
 document.documentElement.dataset.ready = 'yes';
