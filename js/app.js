@@ -32,6 +32,7 @@ const app = {
   services: new Map(),
   remembered: new Map(), // network id -> last connect options, for this visit only
   banners: [],
+  chosen: false, // the open channel was picked by hand, not by a join finishing
   channelTools: [], // functions returning {label, run} or null
   headerTools: (network, channel) => members.channelToolsButton(app, network, channel),
 
@@ -95,12 +96,13 @@ const app = {
     return channels?.length ? channels : undefined;
   },
 
-  open(networkId, key) { store.setActive(networkId, key); app.togglePanel(null); if (matchMedia('(pointer: fine)').matches) $('.composer textarea')?.focus(); },
+  open(networkId, key) { app.chosen = true; store.setActive(networkId, key); app.togglePanel(null); if (matchMedia('(pointer: fine)').matches) $('.composer textarea')?.focus(); },
   openNetwork(id) {
     const network = store.networks.get(id);
     if (!app.sessions.has(id)) return app.addNetwork(id);
     const last = lastOpen.get(id);
     const key = network.buffers.has(last) ? last : [...network.buffers.values()].find(b => b.type === 'channel')?.key ?? LOG;
+    app.chosen = true;
     store.setActive(id, key);
   },
   closeBuffer(networkId, key) {

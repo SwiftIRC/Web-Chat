@@ -155,9 +155,17 @@ export function mount(root, app) {
     if (!buffer) { place = null; return; }
     if (place?.buffer !== buffer) {
       if (place) app.sessions.get(place.networkId)?.typing(place.key, 'done');
+      // A join finishing moves people out of the log. Take what they are typing
+      // along, or the rest of it would go to the channel on its own.
+      const carried = place?.type === 'log' && place.networkId === networkId && !app.chosen ? box.value : '';
+      const caret = [box.selectionStart, box.selectionEnd];
+      if (carried) state().draft = '';
+      app.chosen = false;
       place = { networkId, buffer, get key() { return buffer.key; }, get name() { return buffer.name; }, type: buffer.type };
       completion = null;
+      if (carried) state().draft = carried;
       setValue(state().draft);
+      if (carried) box.setSelectionRange(...caret);
       showReply();
       box.placeholder = buffer.type === 'log' ? 'Type a command, like /join #channel' : `Message ${buffer.name}`;
     }

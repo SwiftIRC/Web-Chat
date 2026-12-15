@@ -191,3 +191,26 @@ test('a large paste asks before flooding the channel', async () => {
   await page.until(() => server.sent.includes('PRIVMSG #swiftirc :l11'));
   await page.close();
 });
+test('being moved into a channel while typing takes the text along', async () => {
+  const page = await openChat();
+  const value = () => page.eval(s => document.querySelector(s).value, BOX);
+  await page.click('[data-buffer="*"]');
+  await page.until(() => document.querySelector('.channel-header h1').innerText === 'Network log');
+  await page.eval(() => { server.auto = false; });
+  await page.type(BOX, '/join #late');
+  await page.key('Enter');
+  await page.type(BOX, '/ns id hunter');
+  await page.eval(() => server.join('#late'));
+  await page.until(() => document.querySelector('.channel-header h1').innerText === '#late');
+  await page.key('2');
+  assert.equal(await value(), '/ns id hunter2');
+  await page.click('[data-buffer="*"]');
+  await page.until(() => document.querySelector('.channel-header h1').innerText === 'Network log');
+  assert.equal(await value(), '');
+  // Choosing another place yourself leaves the draft where it was.
+  await page.type(BOX, '/whois Kat');
+  await page.click('[data-buffer="#swiftirc"]');
+  await page.until(() => document.querySelector('.channel-header h1').innerText === '#swiftirc');
+  assert.equal(await value(), '');
+  await page.close();
+});
