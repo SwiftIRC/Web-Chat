@@ -1,6 +1,6 @@
 // Dialogs that span networks: adding one, browsing channels, and settings.
 import { el } from './dom.js';
-import { field, openDialog } from './dialog.js';
+import { accountField, field, openDialog } from './dialog.js';
 import { PROBLEMS, nameProblem } from './welcome.js';
 import { addressProblem } from '../links.js';
 import { stripFormat } from '../format.js';
@@ -23,7 +23,7 @@ export function install(app) {
       title: 'Add a network',
       body: [el('div', { class: 'field' }, el('label', { for: 'network-select' }, 'Network'), select), address,
         field('Name', { name: 'network-nick', value: settings.get().lastName, maxlength: 30, autocapitalize: 'off', spellcheck: 'false' }),
-        field('Password (optional)', { name: 'network-password', type: 'password' }, 'Only if you have an account there. It isn’t saved.')],
+        accountField('network-account'), field('Password (optional)', { name: 'network-password', type: 'password' }, 'Only if you have an account there. It isn’t saved.')],
       actions: [{
         label: 'Connect', kind: 'primary', async run() {
           const url = input(dialog, 'address').value.trim(), name = input(dialog, 'network-nick').value.trim();
@@ -33,7 +33,7 @@ export function install(app) {
           const network = custom ? { id: url, name: new URL(url).hostname, url, protocol: 'text.ircv3.net' } : known.find(n => n.id === select.value);
           if (app.sessions.has(network.id)) { store.setActive(network.id, '*'); return undefined; }
           dialog.say('Connecting…', 'info');
-          const result = await app.connect(network, { name, password: input(dialog, 'network-password').value, channels: app.savedChannels(network.id) });
+          const result = await app.connect(network, { name, account: input(dialog, 'network-account').value.trim(), password: input(dialog, 'network-password').value, channels: app.savedChannels(network.id) });
           if (!result.ok) { dialog.say(PROBLEMS[result.reason] ?? result.text); return false; }
           app.openNetwork(network.id);
           return undefined;

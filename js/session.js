@@ -152,7 +152,8 @@ export function createSession({ network, store, config }) {
     return result;
   }
 
-  function connect({ name, password = '', channels, joinNothing = false, url }) {
+  /** `account` is who to log in as, when that differs from the name shown in chat. */
+  function connect({ name, account, password = '', channels, joinNothing = false, url }) {
     rejoin.clear();
     const list = joinNothing ? [] : channels ?? (network.swiftirc ? [config.defaultChannel] : []);
     for (const entry of list) {
@@ -160,13 +161,13 @@ export function createSession({ network, store, config }) {
       rejoin.set(lower(chan), entry);
       if (key) keys.set(lower(chan), key);
     }
-    return begin({ name, account: name, password, url });
+    return begin({ name, account: account || name, password, url });
   }
 
-  async function login(name, password) {
+  async function login(name, password, account) {
     const before = wanted;
     send('QUIT :Logging in');
-    const result = await begin({ ...before, name, account: name, password });
+    const result = await begin({ ...before, name, account: account || name, password });
     if (!result.ok && result.reason !== 'cancelled') await begin({ ...before, password: before.password });
     return result;
   }
@@ -268,7 +269,6 @@ export function createSession({ network, store, config }) {
 
   let ownedTimer;
   function readNickServ(text) {
-    if (loggedIn) return;
     const owned = () => { clearTimeout(ownedTimer); ownedTimer = undefined; };
     const deadline = /(\d+) (second|minute)s?\b/i.exec(text);
     if (/nick(?:name)? is (?:registered|owned)/i.test(text)) {
@@ -619,7 +619,7 @@ export function createSession({ network, store, config }) {
     send: say,
     part: name => send(`PART ${buffer(name)?.name ?? name}`),
     /** Log in as this account on the next reconnect. */
-    setLogin(name, password) { Object.assign(wanted, { account: name, password }); },
+    setLogin(account, password) { Object.assign(wanted, { account, password }); },
     channels: () => [...rejoin.values()],
     forgetChannel: name => rejoin.delete(lower(name)),
     myRank: name => (client ? rankOf(client.Me, name) : 0),

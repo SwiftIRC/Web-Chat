@@ -573,3 +573,22 @@ test('a long list of channels is rejoined in lines the server accepts', async ()
   assert.ok(lines.every(l => l.length < 450));
   assert.deepEqual(lines.flatMap(l => l.slice(5).split(',')), channels);
 });
+test('an account can be used under another name', async () => {
+  const { session, net } = make();
+  const result = session.connect({ name: 'Ryan_phone', account: 'Ryan', password: 'hunter2' });
+  const s = welcome({ nick: 'Ryan_phone', login: true });
+  assert.equal((await result).ok, true);
+  assert.ok(s.sent.includes('NICK Ryan_phone'));
+  assert.ok(s.sent.includes(`AUTHENTICATE ${btoa('Ryan\0Ryan\0hunter2')}`));
+  assert.deepEqual([net().me, net().account], ['Ryan_phone', 'Ryan']);
+  session.login('Ryan_desk', 'hunter2', 'Ryan');
+  const again = welcome({ nick: 'Ryan_desk', login: true });
+  assert.ok(again.sent.includes('NICK Ryan_desk'));
+  assert.ok(again.sent.includes(`AUTHENTICATE ${btoa('Ryan\0Ryan\0hunter2')}`));
+});
+test('someone logged in is still warned when their name belongs to another account', async () => {
+  const { s, events } = await online({ connect: { password: 'x' }, login: true });
+  s.receive(':NickServ!s@s NOTICE Ryan :This nickname is registered and has protection enabled. If it belongs to you, type',
+    ':NickServ!s@s NOTICE Ryan :Your nickname will be changed in 1 minute if you do not identify.');
+  assert.deepEqual(events.at(-1), ['name-owned', 'Ryan', 60]);
+});

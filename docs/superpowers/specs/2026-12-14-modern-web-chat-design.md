@@ -102,7 +102,8 @@ Ruled out: restyling the existing UI, whose `Qtv5.js` windows work against this 
 
 - **Guest:** connects, joins the default channel, then sees a dismissible "Keep the name
   Ryan? Register" banner. Default channel: `#swiftirc`, set in `config.js` **(call)**.
-- **Account:** logs in over SASL PLAIN with the name as the account. A wrong password
+- **Account:** logs in over SASL PLAIN. An optional account name lets someone use any name
+  that isn't registered to another person; left empty, the chat name is the account. A wrong password
   returns to this form with a plain message; it never silently continues as a guest.
 - **Name in use:** a guest is asked for another name. An account holder gets a temporary
   name, then a "Take my name back" button.

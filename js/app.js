@@ -94,7 +94,7 @@ const app = {
     const options = { ...app.remembered.get(id), ...login };
     app.remembered.set(id, options);
     app.failures.delete(id);
-    app.sessions.get(id).setLogin(login.name, login.password);
+    app.sessions.get(id).setLogin(login.account || login.name, login.password);
     save(app.networkInfo(id), options);
   },
   savedChannels(id) {
@@ -171,9 +171,9 @@ const app = {
   },
 };
 
-function save(network, { name, password = '', staySignedIn, url }) {
+function save(network, { name, account, password = '', staySignedIn, url }) {
   const { networks, ...current } = settings.get();
-  const entry = { id: network.id, name: network.name, url: url ?? network.url, protocol: network.protocol, account: password ? name : '', password, channels: networks.find(n => n.id === network.id)?.channels ?? [] };
+  const entry = { id: network.id, name: network.name, url: url ?? network.url, protocol: network.protocol, nick: name, account: password ? account || name : '', password, channels: networks.find(n => n.id === network.id)?.channels ?? [] };
   settings.update({
     lastName: name, staySignedIn: network.swiftirc ? Boolean(staySignedIn) : current.staySignedIn,
     networks: [...networks.filter(n => n.id !== network.id), entry],

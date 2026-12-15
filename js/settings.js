@@ -11,7 +11,7 @@ function clean(raw) {
   const networks = (Array.isArray(s.networks) ? s.networks : [])
     .filter(n => n && typeof n.id === 'string' && typeof n.url === 'string')
     .map(n => ({
-      id: n.id, name: string(n.name) || n.id, url: n.url, protocol: string(n.protocol), account: string(n.account),
+      id: n.id, name: string(n.name) || n.id, url: n.url, protocol: string(n.protocol), nick: string(n.nick), account: string(n.account),
       password: staySignedIn && n.id === PASSWORD_NETWORK ? string(n.password) : '',
       channels: (Array.isArray(n.channels) ? n.channels : []).filter(c => typeof c === 'string'),
     }));

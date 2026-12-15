@@ -6,7 +6,7 @@ const memory = (initial = {}) => {
   const data = { ...initial };
   return { data, getItem: k => data[k] ?? null, setItem: (k, v) => { data[k] = v; } };
 };
-const swift = { id: 'swiftirc', name: 'SwiftIRC', url: 'wss://x', protocol: 'p', account: 'Ryan', password: 'hunter2', channels: ['#a'] };
+const swift = { id: 'swiftirc', name: 'SwiftIRC', url: 'wss://x', protocol: 'p', nick: 'Ryan_away', account: 'Ryan', password: 'hunter2', channels: ['#a'] };
 const other = { ...swift, id: 'libera', password: 'sesame' };
 
 test('starts with defaults when storage is empty, corrupt, or the wrong shape', () => {

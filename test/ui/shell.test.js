@@ -218,3 +218,22 @@ test('a login that stops working says so and offers to log in', async () => {
   await page.until(() => !document.querySelector('dialog') && document.body.innerText.includes('Logged in as Ryan'));
   await page.close();
 });
+test('chatting under another name with an account', async () => {
+  const page = await openPage('', { server: { password: 'correct-horse' } });
+  const sentLogin = () => page.eval(() => server.sent.filter(l => /^AUTHENTICATE ./.test(l) && l !== 'AUTHENTICATE PLAIN').map(l => atob(l.split(' ')[1]).split('\0')[1]).at(-1));
+  await page.type('[name=name]', 'Ryan_phone');
+  assert.equal(await page.visible('[name=account]'), false);
+  await page.click('[name=hasAccount]');
+  await page.type('[name=account]', 'Ryan');
+  await page.type('[name=password]', 'correct-horse');
+  await page.click('[name=staySignedIn]');
+  await page.press('Start chatting');
+  await page.seeText('Logged in as Ryan');
+  assert.equal(await page.text('.me strong'), 'Ryan_phone');
+  assert.equal(await sentLogin(), 'Ryan');
+  await page.reload();
+  await page.seeText('Logged in as Ryan');
+  assert.equal(await page.text('.me strong'), 'Ryan_phone');
+  assert.equal(await sentLogin(), 'Ryan');
+  await page.close();
+});

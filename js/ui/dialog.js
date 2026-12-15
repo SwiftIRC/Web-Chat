@@ -51,6 +51,10 @@ export function openDialog({ title, body, actions = [], onClose, wide = false })
 export const confirmDialog = ({ title, text, label, kind = 'danger', run }) =>
   openDialog({ title, body: el('p', {}, text), actions: [{ label, kind, run }, { label: 'Cancel' }] });
 
+// Any name can be used with an account, so long as nobody else has registered it.
+export const accountField = (name, value = '') =>
+  field('Account name (optional)', { name, value, maxlength: 30, autocapitalize: 'off', spellcheck: 'false' }, 'Only if it’s different from the name you’re using.');
+
 let nextField = 1;
 export function field(label, props, hint) {
   const id = `field-${nextField++}`;

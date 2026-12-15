@@ -2,7 +2,7 @@
 // ChanServ. Only networks marked `swiftirc` in config.js get these.
 import { checkPassword } from '../services.js';
 import { el, icon, iconButton } from './dom.js';
-import { field, openDialog } from './dialog.js';
+import { accountField, field, openDialog } from './dialog.js';
 import { PROBLEMS, nameProblem } from './welcome.js';
 
 const ANSWERS = {
@@ -71,9 +71,10 @@ export function install(app) {
       if (lost) return bar(`Someone else is using ${lost}.`, ['Take my name back', () => takeBack(network.id, lost), 'primary']);
       if (unconfirmed) return bar('Confirm within 1 day to keep this name.', ['Confirm my name', () => confirmName(network.id), 'primary']);
       if (owned) {
+        const loggedIn = Boolean(network.account);
         const when = owned.seconds === null ? 'soon' : owned.seconds >= 60 ? `in ${Math.round(owned.seconds / 60)} minute${owned.seconds >= 120 ? 's' : ''}` : `in ${owned.seconds} seconds`;
-        return bar(`${owned.name} belongs to someone else. Unless you log in, your name will be changed ${when}.`,
-          ['Log in', () => logIn(network.id), 'primary'], ['Pick another name', () => rename(network.id)]);
+        return bar(`${owned.name} belongs to someone else. ${loggedIn ? 'Your' : 'Unless you log in, your'} name will be changed ${when}.`,
+          ...(loggedIn ? [] : [['Log in', () => logIn(network.id), 'primary']]), ['Pick another name', () => rename(network.id)]);
       }
       if (network.account || dismissed) return null;
       return bar(`Keep the name ${network.me}?`, ['Register', () => registerName(network.id), 'primary'], ['Log in', () => logIn(network.id)], ['Not now', () => change(network.id, { dismissed: true }), 'quiet']);
@@ -104,15 +105,15 @@ export function install(app) {
   function logIn(id) {
     const dialog = openDialog({
       title: 'Log in',
-      body: [field('Account name', { name: 'login-name', value: store.networks.get(id).me, autocomplete: 'username' }),
+      body: [field('Name', { name: 'login-name', value: store.networks.get(id).me, autocomplete: 'username' }), accountField('login-account'),
         field('Password', { name: 'login-password', type: 'password', autocomplete: 'current-password' }), staySignedIn()],
       actions: [{
         label: 'Log in', kind: 'primary', async run() {
-          const name = value(dialog, 'login-name'), password = dialog.dialog.querySelector('[name=login-password]').value;
+          const name = value(dialog, 'login-name'), account = value(dialog, 'login-account'), password = dialog.dialog.querySelector('[name=login-password]').value;
           if (!name || !password) { dialog.say('Enter your name and password.'); return false; }
           dialog.say('Logging in…', 'info');
-          const result = await app.sessions.get(id).login(name, password);
-          if (result.ok) return app.rememberLogin(id, { name, password, staySignedIn: dialog.dialog.querySelector('[name=stay]').checked });
+          const result = await app.sessions.get(id).login(name, password, account);
+          if (result.ok) return app.rememberLogin(id, { name, account, password, staySignedIn: dialog.dialog.querySelector('[name=stay]').checked });
           dialog.say(PROBLEMS[result.reason] ?? result.text);
           dialog.dialog.querySelector('[name=login-password]').value = '';
           return false;
@@ -149,7 +150,7 @@ export function install(app) {
     const pending = stateOf(id).unconfirmed;
     const { name } = pending;
     const done = () => {
-      if (pending.password) app.rememberLogin(id, { name, password: pending.password, staySignedIn: pending.stay });
+      if (pending.password) app.rememberLogin(id, { name, account: name, password: pending.password, staySignedIn: pending.stay });
       change(id, { unconfirmed: null });
       openDialog({ title: `${name} is yours`, body: el('p', {}, 'Use your name and password to log in from now on.'), actions: [{ label: 'Done', kind: 'primary' }] });
     };

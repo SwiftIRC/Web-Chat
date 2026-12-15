@@ -279,3 +279,18 @@ test('a password reset can be picked up after something goes wrong', async () =>
   assert.deepEqual(await asked(page), ['RESETPASS Ryan a@b.c', 'CONFIRM RESETPASS Ryan c0de', 'SET PASSWORD first-choice-pw', 'SET PASSWORD brand-new-pass']);
   await page.close();
 });
+test('logging in part way through can keep the name you have', async () => {
+  const page = await openChat({ name: 'Ryan_phone', server: { password: 'correct-horse' } });
+  await page.press('Log in');
+  assert.equal(await page.eval(() => document.querySelector('[name=login-name]').value), 'Ryan_phone');
+  await page.type('[name=login-account]', 'Ryan');
+  await page.type('[name=login-password]', 'correct-horse');
+  await page.press('Log in');
+  await page.seeText('Logged in as Ryan');
+  assert.equal(await page.text('.me strong'), 'Ryan_phone');
+  await page.until(() => !document.querySelector('dialog'));
+  await page.eval(() => server.notice('NickServ', 'This nickname is registered and has protection enabled.', 'Your nickname will be changed in 1 minute if you do not identify.'));
+  await page.seeText('Ryan_phone belongs to someone else. Your name will be changed in 1 minute.');
+  await page.press('Pick another name');
+  await page.close();
+});

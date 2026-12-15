@@ -1,6 +1,6 @@
 // The first thing a visitor sees: pick a name and go.
 import { el } from './dom.js';
-import { field } from './dialog.js';
+import { accountField, field } from './dialog.js';
 
 export function nameProblem(name) {
   if (!name) return 'Pick a name first.';
@@ -10,7 +10,7 @@ export function nameProblem(name) {
   return null;
 }
 export const PROBLEMS = {
-  'bad-password': 'That password didn’t work. Check it and try again.',
+  'bad-password': 'That password didn’t work. Check it and your account name, then try again.',
   'login-unavailable': 'Logging in isn’t available right now. Try again soon, or join as a guest.',
   'name-in-use': 'Someone is using that name. Try another, or log in if it’s yours.',
   'bad-name': 'The server won’t accept that name. Try another.',
@@ -30,9 +30,9 @@ export function mount(root, app) {
   const name = field('Name', { name: 'name', value: link.nick || settings.lastName, maxlength: 30, autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false' });
   const password = field('Password', { name: 'password', type: 'password', autocomplete: 'current-password' });
   const check = (id, label, hint) => el('label', { class: 'check' }, el('input', { type: 'checkbox', name: id }), el('span', {}, label, hint ? el('small', {}, hint) : null));
-  const account = el('div', { class: 'account-fields', hidden: true }, password,
+  const account = el('div', { class: 'account-fields', hidden: true }, accountField('account'), password,
     network.swiftirc ? check('staySignedIn', 'Stay signed in', 'Saves your password in this browser. Leave it off on a shared computer.') : null,
-    network.swiftirc ? el('button', { type: 'button', class: 'link-button', onclick: () => app.forgotPassword(elements.name.value.trim()) }, 'Forgot your password?') : null);
+    network.swiftirc ? el('button', { type: 'button', class: 'link-button', onclick: () => app.forgotPassword(elements.account.value.trim() || elements.name.value.trim()) }, 'Forgot your password?') : null);
   const channelField = channels.length ? field('Channels to join', { name: 'channels', value: channels.join(', ') }) : null;
   const problem = el('p', { class: 'form-status', role: 'alert' });
   const button = el('button', { class: 'button primary', type: 'submit' }, 'Start chatting');
@@ -58,10 +58,11 @@ export function mount(root, app) {
     say(bad);
     if (bad) return elements.name.focus();
     const usePassword = elements.hasAccount.checked;
-    const password = elements.password.value || (nick === saved?.account ? savedPassword : '');
+    const accountName = elements.account.value.trim();
+    const password = elements.password.value || ((accountName || nick) === saved?.account ? savedPassword : '');
     if (usePassword && !password) { say('Enter your password, or untick “I have an account”.'); return elements.password.focus(); }
     const typed = elements.channels?.value.split(',').map(c => c.trim()).filter(Boolean).map(c => (c.startsWith('#') ? c : `#${c}`));
-    await go({ name: nick, password: usePassword ? password : '', staySignedIn: usePassword && Boolean(elements.staySignedIn?.checked), channels: typed?.length ? typed : undefined, url: link.url });
+    await go({ name: nick, account: usePassword ? accountName : '', password: usePassword ? password : '', staySignedIn: usePassword && Boolean(elements.staySignedIn?.checked), channels: typed?.length ? typed : undefined, url: link.url });
   }
 
   async function go(options) {
@@ -89,11 +90,12 @@ export function mount(root, app) {
     if (!page.hidden) elements.name.focus();
   });
   if (savedPassword) {
-    elements.name.value = saved.account;
+    elements.name.value = saved.nick || saved.account;
+    if (elements.name.value !== saved.account) elements.account.value = saved.account;
     elements.hasAccount.checked = elements.staySignedIn.checked = true;
     elements.password.placeholder = 'Using your saved password';
     account.hidden = false;
-    go({ name: saved.account, password: saved.password, staySignedIn: true, channels: saved.channels.length ? saved.channels : undefined, url: saved.url });
+    go({ name: saved.nick || saved.account, account: saved.account, password: saved.password, staySignedIn: true, channels: saved.channels.length ? saved.channels : undefined, url: saved.url });
   } else elements.name.focus();
   return () => { stop(); root.replaceChildren(); };
 }
