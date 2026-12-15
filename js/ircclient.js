@@ -431,7 +431,6 @@ class IALItem {
             this.ICLAdd(chan);
             if (this.Socket) { 
               this.WSSend('MODE ' + chan);
-              this.ChanModes.substr(0,this.ChanModes.indexOf(',')).split("").forEach((mode) => { this.WSSend('MODE ' + chan + " +" + mode); });
               if (this.IrcV3Cap.includes('away-notify') || (!this.IrcV3Cap.includes('userhost-in-names') && !this.Use)) { this.WSSend('WHO ' + chan); }
             }
           }
