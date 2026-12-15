@@ -1,4 +1,20 @@
 /*================================================================================================
+  Lines that carry a password or a confirmation code. Returns the safe part, or '' if not secret.
+================================================================================================*/
+const SECRET = [
+  /^((?:@\S+ )?(?::\S+ )?(?:PRIVMSG|NOTICE|SQUERY) NickServ(?:@\S+)? :?(?:REGISTER|IDENTIFY|ID|CONFIRM|RECOVER|GROUP|GHOST|SET PASSWORD)\b)./i,
+  /^((?:NICKSERV|NS|IDENTIFY) :?(?:REGISTER|IDENTIFY|ID|CONFIRM|RECOVER|GROUP|GHOST|SET PASSWORD)\b)./i,
+  /^(IDENTIFY) ./i,
+  /^(AUTHENTICATE) (?!\+$|PLAIN$|\*$)./i,
+  /^((?:PASS|OPER)) ./i,
+];
+export function secretPrefix(line) {
+  for (const pattern of SECRET) { const m = pattern.exec(line); if (m) { return m[1]; } }
+  return '';
+}
+function Redact(line) { const safe = secretPrefix(line); return safe ? safe + ' ***' : line; }
+
+/*================================================================================================
   Item class for Internal Address List
 ================================================================================================*/
 class IALItem {
@@ -12,9 +28,9 @@ class IALItem {
     }
     addChan(chan,prefix) { if (!this.channels.hasOwnProperty(chan.toLowerCase())) { this.channels[chan.toLowerCase()] = prefix || ''; } }
     delChan(chan) { if (this.channels.hasOwnProperty(chan.toLowerCase())) { delete this.channels[chan.toLowerCase()]; } }
-    addPrefix(chan,prefix,sort) { if (this.channels[chan.toLowerCase()].indexOf(prefix) < 0) { this.channels[chan.toLowerCase()] += prefix; this.channels[chan.toLowerCase()] = this.channels[chan.toLowerCase()].split('').sort((a,b)=>sort.indexOf(a) - sort.indexOf(b)).join(''); } }
-    delPrefix(chan,prefix) { if (this.channels[chan.toLowerCase()].indexOf(prefix) > -1) { this.channels[chan.toLowerCase()] = this.channels[chan.toLowerCase()].replace(prefix,""); } }
-    getPrefix(chan) { if (this.channels.hasOwnProperty(chan.toLowerCase())) { return this.channels[chan.toLowerCase()]; } }
+    addPrefix(chan,prefix,sort) { if (!this.channels.hasOwnProperty(chan.toLowerCase())) { return; } if (this.channels[chan.toLowerCase()].indexOf(prefix) < 0) { this.channels[chan.toLowerCase()] += prefix; this.channels[chan.toLowerCase()] = this.channels[chan.toLowerCase()].split('').sort((a,b)=>sort.indexOf(a) - sort.indexOf(b)).join(''); } }
+    delPrefix(chan,prefix) { if (!this.channels.hasOwnProperty(chan.toLowerCase())) { return; } if (this.channels[chan.toLowerCase()].indexOf(prefix) > -1) { this.channels[chan.toLowerCase()] = this.channels[chan.toLowerCase()].replace(prefix,""); } }
+    getPrefix(chan) { if (this.channels.hasOwnProperty(chan.toLowerCase())) { return this.channels[chan.toLowerCase()]; } return ''; }
   }
   
   /*================================================================================================
@@ -74,9 +90,9 @@ class IALItem {
   /*================================================================================================
     IRC Client class
   ================================================================================================*/
-  class IRCClient {
+  export class IRCClient {
     constructor(cid,nick,server,args) {
-      this.Listeners = {action: [],batch: [],connect: [],chghost: [],ctcp: [],ctcpreply: [],disconnect: [],error: [],invite: [],join: [],kick: [],logon: [],mode: [],nick: [],notice: [],part: [],ping: [],pong: [],quit: [],raw: [],snotice: [],smode: [],privmsg: [],tagmsg: [],topic: [],umode: [],debugrawdata: [],chancentral: []}; //Collection of callbacks for IRC related events
+      this.Listeners = {action: [],batch: [],connect: [],chghost: [],ctcp: [],ctcpreply: [],disconnect: [],error: [],invite: [],join: [],kick: [],logon: [],mode: [],nick: [],notice: [],part: [],ping: [],pong: [],quit: [],raw: [],snotice: [],smode: [],privmsg: [],tagmsg: [],topic: [],umode: [],debugrawdata: [],chancentral: [],sasl: [],nickinuse: [],account: [],line: [],batchend: []}; //Collection of callbacks for IRC related events
       this.CID = cid;
       this.Server = server;
       this.Port = '';
@@ -103,6 +119,8 @@ class IALItem {
       this.Prefix = '@%+';
       this.Latency = '';
       this.OTime = '';
+      this.SaslDone = false; //Result already reported for this connection
+      this.Replaying = ''; //Type of the batch being replayed
     }
     WSConnect(nick,server,type,blockLogon) {
       this.WSClose();
@@ -128,14 +146,16 @@ class IALItem {
       if (this.hasOwnProperty('Socket')) {
         if (this.Debug) { 
           //console.log("-> " + data);
-          this.Emit('debugrawdata',[this.CID,"-> " + data]);
+          this.Emit('debugrawdata',[this.CID,"-> " + Redact(data)]);
         }
+        if (this.Socket.readyState != 1) { return; }
         this.Socket.send(data);
         if (this.PingSocket) { clearInterval(this.PingSocket); }
         this.PingSocket = setInterval(() => { this.WSSend("PING " + new Date().getTime()); },"60000");
       }
     }
     WSClose() { 
+      clearInterval(this.PingSocket);
       if (this.hasOwnProperty('Socket') && this.Socket.readyState <= 1) { 
         this.Socket.close(1000); 
         delete this.Socket;
@@ -143,7 +163,7 @@ class IALItem {
       } 
       this.InitDefaultValues(); 
     }
-    WSClosed(e) { if (this.hasOwnProperty('Socket') && this.Socket.readyState == 3) { this.Emit('disconnect',[this.CID,"Code: " + e.code + (e.reason != "" ? " Reason: " + e.reason : "")]); } }
+    WSClosed(e) { if (this.hasOwnProperty('Socket') && this.Socket.readyState == 3) { clearInterval(this.PingSocket); } if (this.hasOwnProperty('Socket') && this.Socket.readyState == 3) { this.Emit('disconnect',[this.CID,"Code: " + e.code + (e.reason != "" ? " Reason: " + e.reason : "")]); } }
     SortNicks(chan,array) {
       array.sort((a,b) => {
         var c = this.Prefix.split("").indexOf(this.GetIAL(a).getPrefix(chan).substr(0,1)), d = this.Prefix.split("").indexOf(this.GetIAL(b).getPrefix(chan).substr(0,1));
@@ -195,26 +215,21 @@ class IALItem {
     ParseLine(data) {
       if (this.Debug) { 
         //console.log("<- " + data);
-        this.Emit('debugrawdata',[this.CID,"<- " + data]);
+        this.Emit('debugrawdata',[this.CID,"<- " + Redact(data)]);
       }
       if (data.match(/^(?:@([^ ]+) )?(?:\x3a(\S+) )?(\d{3}|[a-zA-Z]+)(?: ((?:[^\x00\x0a\x0d\x20\x3a][^\x00\x0a\x0d\x20]*)(?: [^\x00\x0a\x0d\x20\x3a][^\x00\x0a\x0d\x20]*)*))?(?: \x3a([^\x00\x0a\x0d]*))?\x20*$/)) {
         var Tags = RegExp.$1 , FullAddress = RegExp.$2, Event = RegExp.$3, Args = RegExp.$4 || '', Extra = RegExp.$5, tmp = FullAddress.split(/!(.*)?$/,2), Nick = tmp[0], Address = tmp[1], IRCv3 = { clientonly: { } };
         if (Tags) { 
           Tags.split(";").forEach((tag) => {
-            if (/^(?:(\x2b))?([^=]+)=(.*)$/.test(tag)) {
-              var bool = RegExp.$1 , key = RegExp.$2 , value = RegExp.$3;
-              value = value.replace(/\x5c(\x3a|\x5c|s|r|n)/g,(m) => {
-                if (m == "\x3a") { return ";"; }
-                if (m == "s") { return " "; }
-                if (m == "\x5c") { return "\x5c"; }
-                if (m == "r") { return "\r"; }
-                if (m == "n") { return "\n"; }
-              });
-              if (bool) { IRCv3.clientonly[key] = value; }
-              else { IRCv3[key] = value; }
+            var m = /^(\x2b)?([^=]+)(?:=(.*))?$/.exec(tag);
+            if (m) {
+              var value = (m[3] || '').replace(/\x5c(.?)/g,(all,chr) => ({':': ";", 's': " ", 'r': "\r", 'n': "\n"}[chr] ?? chr));
+              if (m[1]) { IRCv3.clientonly[m[2]] = value; }
+              else { IRCv3[m[2]] = value; }
             }
-          });      
+          });
         }
+        if (this.Replaying == 'chathistory') { IRCv3.history = true; }
         if (IRCv3.hasOwnProperty('batch')) {
           if (this.IrcV3Batch.hasOwnProperty(IRCv3['batch'])) {
             this.IrcV3Batch[IRCv3['batch']].lines.push(data);
@@ -223,9 +238,10 @@ class IALItem {
           //else { console.log("Error batch don't exist!"); }
         }
         Args = Args.split(' ');
+        this.Emit('line',[this.CID,Event.toUpperCase(),Args.filter((arg) => arg != '').concat(Extra ? [Extra] : []),IRCv3,Nick]);
         if (!FullAddress && /^PING$/i.test(Event)) { 
           this.Emit('ping',[this.CID,Extra,IRCv3]); 
-          if (this.Socket) { this.WSSend('PONG ' + Extra); }
+          if (this.Socket) { this.WSSend('PONG :' + (Extra || Args[0])); }
         }
         else if (/^PONG$/i.test(Event)) { 
           this.Emit('pong',[this.CID,Extra,IRCv3]); 
@@ -249,6 +265,7 @@ class IALItem {
               else if (/^setname$/i.test(capability)) { this.IrcV3ReqCap.push(capability); }
               else if (/^server-time$/i.test(capability)) { this.IrcV3ReqCap.push(capability); }
               else if (/^userhost-in-names$/i.test(capability)) { this.IrcV3ReqCap.push(capability); }
+              else if (/^(?:echo-message|account-tag|draft\/chathistory)$/i.test(capability)) { this.IrcV3ReqCap.push(capability); }
               else if (/^sasl/i.test(capability)) {
                 if (/PLAIN/.test(capability)) {
                   this.SaslMethods = capability.substr(5).split(",");
@@ -260,6 +277,7 @@ class IALItem {
               if (this.IrcV3ReqCap.length > 0) { 
                 if (this.Socket) { this.WSSend('CAP REQ :' + this.IrcV3ReqCap.join(" ")); }             
               }
+              else { this.WSSend('CAP END'); }
             }
           }
           else if (Args[1] == "ACK") {
@@ -287,7 +305,7 @@ class IALItem {
               }
             });
             if (this.IrcV3ReqCap.length == 0) {
-              if (this.IrcV3Cap.indexOf('sasl') > -1 && this.SaslMethods.indexOf("PLAIN") > -1 && (!this.SaslNick && !this.SaslPass)) {
+              if (this.IrcV3Cap.indexOf('sasl') > -1 && this.SaslMethods.indexOf("PLAIN") > -1 && (this.SaslNick && this.SaslPass)) {
                 if (this.Socket) { this.WSSend('AUTHENTICATE PLAIN'); }
               }
               else { if (this.Socket) { this.WSSend('CAP END'); } }
@@ -296,10 +314,19 @@ class IALItem {
         }
         else if (Event == "AUTHENTICATE") {
           if (Args[0] == "+") {
-            if (this.Socket) { this.WSSend('AUTHENTICATE ' + btoa(this.SaslNick + "\0" + this.SaslNick + "\0" + this.SaslPass)); }
+            if (this.Socket) { this.WSSend('AUTHENTICATE ' + btoa(String.fromCharCode(...new TextEncoder().encode(this.SaslNick + "\0" + this.SaslNick + "\0" + this.SaslPass)))); }
           }
         }
-        else if (Event == "903" || Event == "904") { this.WSSend('CAP END'); }
+        else if (/^90[2-6]$/.test(Event)) {
+          if (!this.SaslDone) {
+            this.SaslDone = true;
+            //On failure the owner decides what happens next, so registration is left waiting.
+            if (Event == "903") { this.WSSend('CAP END'); }
+            this.Emit('sasl',[this.CID,Event == "903",Event,Extra]);
+          }
+        }
+        else if (Event == "900") { this.Emit('account',[this.CID,this.Me,Args[2] || null]); }
+        else if (Event == "901") { this.Emit('account',[this.CID,this.Me,null]); }
         else if (Event == "001") {
           this.Me = Args[0];
           this.Server = Nick;
@@ -361,20 +388,24 @@ class IALItem {
         else if (Event == "376" || Event == "422") { this.Emit('connect',[this.CID,this.Socket.readyState]); this.Emit('raw',[this.CID,Event,Args.join(" ") + " " + Extra,IRCv3]); }
         //Err Nickname in Use!
         else if (Event == "433") { 
-          if (this.ANick && Args[2] != this.ANick) { this.WSSend('NICK ' + this.ANick); }
+          this.Emit('nickinuse',[this.CID,Args[1],Extra]);
         }
         else if (Event == "728") { if (this.ICL.hasOwnProperty(Args[1].toLowerCase())) { this.ICL[Args[1].toLowerCase()].addQuiet(Args[3],Args[4],parseInt(Args[5])); } this.Emit('raw',[this.CID,Event,Args.join(" ") + " " + Extra,IRCv3]); }
   
         //IRCv3 special events
-        else if (/^ACCOUNT$/i.test(Event)) { this.IALUpdate(Nick,{account: Args[0]}); }
+        else if (/^ACCOUNT$/i.test(Event)) { this.IALUpdate(Nick,{account: Args[0] || Extra}); this.Emit('account',[this.CID,Nick,(Args[0] || Extra) == '*' ? null : Args[0] || Extra]); }
         else if (/^AWAY$/i.test(Event)) { this.IALUpdate(Nick,{away: (Extra != '' ? 'G' : 'H')}); }
         else if (/^BATCH$/i.test(Event)) { //IRCv3 like privmsg but for client-only tags reporting stuff with no content (Extra)
-          if (/^\+(.*)$/.test(Args[0])) { this.IrcV3Batch[RegExp.$1] = {type: Args[1], lines: []}; }
-          else if (/^\-(.*)$/.test(Args[0])) { 
-            this.Emit(Event.toLowerCase(),[this.CID,"BATCH",this.IrcV3Batch[RegExp.$1]]);
-            var lines = this.IrcV3Batch[RegExp.$1].lines.splice(0);
-            delete this.IrcV3Batch[RegExp.$1]; 
-            lines.forEach((line) => { this.ParseLine(line); });
+          var ref = Args[0].substr(1);
+          if (Args[0][0] == '+') { this.IrcV3Batch[ref] = {type: Args[1], params: Args.slice(2).concat(Extra ? [Extra] : []), lines: []}; }
+          else if (this.IrcV3Batch.hasOwnProperty(ref)) { 
+            var batch = this.IrcV3Batch[ref], outer = this.Replaying;
+            this.Emit('batch',[this.CID,"BATCH",batch]);
+            delete this.IrcV3Batch[ref]; 
+            this.Replaying = batch.type;
+            batch.lines.forEach((line) => { this.ParseLine(line); });
+            this.Replaying = outer;
+            this.Emit('batchend',[this.CID,{type: batch.type, params: batch.params, count: batch.lines.length}]);
           }
           //this.IALUpdate(Nick,{'address': Address,'idle': Math.floor(Date.now() / 1000)});
           //this.Emit(Event.toLowerCase(),[this.CID,Nick,Address,Args[0],IRCv3]);
@@ -387,7 +418,7 @@ class IALItem {
         else if (/^ERROR$/i.test(Event)) { this.Emit(Event.toLowerCase(),[this.CID,Extra,IRCv3]); }
         else if (/^INVITE$/i.test(Event)) { 
           this.IALUpdate(Nick,{'address': Address,'idle': Math.floor(Date.now() / 1000)});
-          this.Emit(Event.toLowerCase(),[this.CID,Nick,Address,Extra,IRCv3]); 
+          this.Emit(Event.toLowerCase(),[this.CID,Nick,Address,Extra || Args[1],IRCv3]); 
         }
         else if (/^JOIN$/i.test(Event)) {
           this.IALAdd(Nick,Address);
@@ -404,17 +435,17 @@ class IALItem {
               if (this.IrcV3Cap.includes('away-notify') || (!this.IrcV3Cap.includes('userhost-in-names') && !this.Use)) { this.WSSend('WHO ' + chan); }
             }
           }
-          else {
+          else if (this.ICL.hasOwnProperty(chan.toLowerCase())) {
             this.ICL[chan.toLowerCase()].addNick(Nick);
             this.IAL[Nick].addChan(chan,'');
           }
-          this.SortNicks(chan.toLowerCase(),this.ICL[chan.toLowerCase()].Nicks);
+          if (this.ICL.hasOwnProperty(chan.toLowerCase())) { this.SortNicks(chan.toLowerCase(),this.ICL[chan.toLowerCase()].Nicks); }
           this.Emit(Event.toLowerCase(),[this.CID,Nick,Address,chan,IRCv3]);
         }
         else if (/^KICK$/i.test(Event)) {
           this.IALUpdate(Nick,{'address': Address,'idle': Math.floor(Date.now() / 1000)});
           if (Args[1] == this.Me) { this.ICLDel(Args[0]); }
-          else { 
+          else if (this.ICL.hasOwnProperty(Args[0].toLowerCase()) && this.IAL.hasOwnProperty(Args[1])) { 
             this.IAL[Args[1]].delChan(Args[0]); this.ICL[Args[0].toLowerCase()].delNick(Args[1]); 
             if (Object.keys(this.IAL[Args[1]].channels).length == 0) { this.IALDel(Args[1]); }
           }
@@ -444,19 +475,18 @@ class IALItem {
         }
         else if (/^PART$/i.test(Event)) {
           this.IALUpdate(Nick,{'address': Address,'idle': Math.floor(Date.now() / 1000)});
-          var chan = (this.isChan(Extra) ? Extra : Args[0]);
+          var chan = (Args[0] || Extra);
           if (Nick == this.Me) { this.ICLDel(chan); }
-          else { 
+          else if (this.ICL.hasOwnProperty(chan.toLowerCase()) && this.IAL.hasOwnProperty(Nick)) { 
             this.IAL[Nick].delChan(chan); 
             this.ICL[chan.toLowerCase()].delNick(Nick); 
             if (Object.keys(this.IAL[Nick].channels).length == 0) { this.IALDel(Nick); }
           }
-          if (!this.isChan(Extra)) { this.Emit(Event.toLowerCase(),[this.CID,Nick,Address,chan,Extra,IRCv3]); }
-          else { this.Emit(Event.toLowerCase(),[this.CID,Nick,Address,chan,IRCv3]); }
+          this.Emit(Event.toLowerCase(),[this.CID,Nick,Address,chan,(Args[0] ? Extra : ''),IRCv3]);
         }
         else if (/^PRIVMSG$/i.test(Event)) {
           this.IALUpdate(Nick,{'address': Address,'idle': Math.floor(Date.now() / 1000)});
-          if (this.isChan(Args[0])) { this.ICL[Args[0].toLowerCase()].idle = Math.floor(Date.now() / 1000); }
+          if (this.ICL.hasOwnProperty(Args[0].toLowerCase())) { this.ICL[Args[0].toLowerCase()].idle = Math.floor(Date.now() / 1000); }
           if (Extra.match(/^ACTION (.*)$/i)) { this.Emit('action',[this.CID,Nick,Address,Args[0],RegExp.$1,IRCv3]); }
           else if (Extra.match(/^((?!DCC).+(?: .*)?)$/i)) { this.Emit('ctcp',[this.CID,Nick,Address,Args[0],RegExp.$1,IRCv3]); }
           else { this.Emit(Event.toLowerCase(),[this.CID,Nick,Address,Args[0],Extra,IRCv3]); }
@@ -481,6 +511,7 @@ class IALItem {
   ParseModes(nick,address,target,modes,parms) {
     var bothmodes = this.NickMode + this.ChanModes, InMode = modes.split(""), InParm = parms.split(/ /), RequireParm = bothmodes.split(/,/), porm = "", parmcnt = 0;
     if (this.isChan(target)) {
+      if (!this.ICL.hasOwnProperty(target.toLowerCase())) { return; }
       InMode.forEach(function(mode,indexa,_array) {
         var rxMode = new RegExp("[" + mode + "]");
         if (/[+-]/.test(mode)) { porm = mode; }
@@ -513,7 +544,7 @@ class IALItem {
                   }
                   else { 
                     if (RequireParm[0].indexOf(mode) > -1) {
-                      if (mode == "b") { this.ICL[target.toLowerCase()].delBan(InParm[parmcnt]); handled = 1; this.Emit('chancentral',[this.CID,target,nick,"-b",InParm[parmcnt]]); }
+                      if (mode == "b") { this.ICL[target.toLowerCase()].delBan(InParm[parmcnt]); this.Emit('chancentral',[this.CID,target,nick,"-b",InParm[parmcnt]]); }
                       else if (mode == "e") { this.ICL[target.toLowerCase()].delExcept(InParm[parmcnt]); this.Emit('chancentral',[this.CID,target,nick,"-e",InParm[parmcnt]]); }
                       else if (mode == "I") { this.ICL[target.toLowerCase()].delInvite(InParm[parmcnt]); this.Emit('chancentral',[this.CID,target,nick,"-I",InParm[parmcnt]]); }
                       else if (mode == "q") { this.ICL[target.toLowerCase()].delQuiet(InParm[parmcnt]); this.Emit('chancentral',[this.CID,target,nick,"-q",InParm[parmcnt]]); }
