@@ -1,5 +1,6 @@
 // The first thing a visitor sees: pick a name and go.
 import { el } from './dom.js';
+import { typedChannels } from '../links.js';
 import { accountField, field } from './dialog.js';
 
 export function nameProblem(name) {
@@ -33,14 +34,37 @@ export function mount(root, app) {
   const account = el('div', { class: 'account-fields', hidden: true }, accountField('account'), password,
     network.swiftirc ? check('staySignedIn', 'Stay signed in', 'Saves your password in this browser. Leave it off on a shared computer.') : null,
     network.swiftirc ? el('button', { type: 'button', class: 'link-button', onclick: () => app.forgotPassword(elements.account.value.trim() || elements.name.value.trim()) }, 'Forgot your password?') : null);
-  const channelField = channels.length ? field('Channels to join', { name: 'channels', value: channels.join(', ') }) : null;
+  // Folded away for newcomers, open for anyone who arrives with channels of their own.
+  const start = channels.length ? channels : network.swiftirc ? [config.defaultChannel] : [];
+  const summary = el('summary', {});
+  const suggested = (network.swiftirc ? config.suggestedChannels : []).map(chan =>
+    el('button', { type: 'button', class: 'chip', onclick: () => toggle(chan) }, chan));
+  const picker = el('details', { class: 'channel-picker', open: channels.length > 0 }, summary,
+    suggested.length ? el('div', { class: 'suggested', role: 'group', 'aria-label': 'Suggested channels' }, suggested) : null,
+    field('Channels to join', { name: 'channels', value: start.join(', '), autocapitalize: 'off', spellcheck: 'false' }, 'Separate them with commas. You can join more later.'));
+  const channelInput = picker.querySelector('input');
+  const nameOf = entry => entry.split(' ')[0].toLowerCase();
+  function toggle(chan) {
+    const picked = typedChannels(channelInput.value);
+    const without = picked.filter(c => nameOf(c) !== chan.toLowerCase());
+    channelInput.value = (without.length < picked.length ? without : [...picked, chan]).join(', ');
+    showPicked();
+  }
+  function showPicked() {
+    const picked = typedChannels(channelInput.value);
+    const names = picked.map(c => c.split(' ')[0]);
+    summary.replaceChildren(names.length ? `Joining ${names.join(', ')}` : 'Not joining any channels yet', ' ', el('span', { class: 'change' }, 'Change'));
+    for (const chip of suggested) chip.setAttribute('aria-pressed', String(picked.some(c => nameOf(c) === chip.textContent.toLowerCase())));
+  }
+  channelInput.addEventListener('input', showPicked);
+  showPicked();
   const problem = el('p', { class: 'form-status', role: 'alert' });
   const button = el('button', { class: 'button primary', type: 'submit' }, 'Start chatting');
 
   const form = el('form', { class: 'welcome-form', novalidate: true, onsubmit: submit },
     el('h1', {}, `Welcome to ${network.name}`),
     el('p', { class: 'lede' }, 'Pick a name and you’re in. No account needed.'),
-    name, check('hasAccount', 'I have an account'), account, channelField, problem, button);
+    name, check('hasAccount', 'I have an account'), account, picker, problem, button);
   const page = el('main', { class: 'welcome' }, el('div', { class: 'welcome-art', 'aria-hidden': 'true' }), form);
   const { elements } = form;
   elements.hasAccount.addEventListener('change', () => {
@@ -61,8 +85,7 @@ export function mount(root, app) {
     const accountName = elements.account.value.trim();
     const password = elements.password.value || ((accountName || nick) === saved?.account ? savedPassword : '');
     if (usePassword && !password) { say('Enter your password, or untick “I have an account”.'); return elements.password.focus(); }
-    const typed = elements.channels?.value.split(',').map(c => c.trim()).filter(Boolean).map(c => (c.startsWith('#') ? c : `#${c}`));
-    await go({ name: nick, account: usePassword ? accountName : '', password: usePassword ? password : '', staySignedIn: usePassword && Boolean(elements.staySignedIn?.checked), channels: typed?.length ? typed : undefined, url: link.url });
+    await go({ name: nick, account: usePassword ? accountName : '', password: usePassword ? password : '', staySignedIn: usePassword && Boolean(elements.staySignedIn?.checked), channels: typedChannels(channelInput.value), url: link.url });
   }
 
   async function go(options) {

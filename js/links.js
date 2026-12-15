@@ -40,6 +40,18 @@ export function parseLink(search, config) {
     || { networkId: id, url, nick: '', channels };
 }
 
+/** Channels as people type them: commas or spaces between, # optional, "#name key" for a locked one. */
+export function typedChannels(text) {
+  const found = new Map();
+  for (const entry of text.split(/,|\s+(?=#)/)) {
+    const [name, key] = entry.trim().split(/\s+/);
+    if (!name || name === '#') continue;
+    const channel = name.startsWith('#') ? name : `#${name}`;
+    if (!found.has(channel.toLowerCase())) found.set(channel.toLowerCase(), key ? `${channel} ${key}` : channel);
+  }
+  return [...found.values()];
+}
+
 /** What is wrong with a typed server address, or null. `pageProtocol` is location.protocol. */
 export function addressProblem(address, pageProtocol) {
   const url = URL.canParse(address) ? new URL(address) : null;

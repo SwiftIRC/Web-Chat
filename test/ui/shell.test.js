@@ -237,3 +237,48 @@ test('chatting under another name with an account', async () => {
   assert.equal(await sentLogin(), 'Ryan');
   await page.close();
 });
+const joinedFirst = page => page.eval(() => server.sent.filter(l => l.startsWith('JOIN')));
+const chosen = page => page.eval(() => document.querySelector('[name=channels]').value);
+test('a newcomer can pick channels, or ignore the choice', async () => {
+  const page = await openPage();
+  assert.equal(await page.visible('[name=channels]'), false);
+  await page.seeText('Joining #swiftirc');
+  await page.click('.channel-picker summary');
+  assert.equal(await chosen(page), '#swiftirc');
+  await page.press('#programming');
+  await page.press('#swiftirc');
+  assert.equal(await chosen(page), '#programming');
+  assert.deepEqual(await page.eval(() => [...document.querySelectorAll('.suggested [aria-pressed=true]')].map(b => b.innerText)), ['#programming']);
+  await page.type('[name=channels]', '#Programming, mine #other, #mine');
+  await page.until(() => document.querySelector('.channel-picker summary').innerText.includes('#Programming, #mine, #other'));
+  assert.equal(await page.eval(() => document.querySelectorAll('.suggested [aria-pressed=true]').length), 1);
+  await page.type('[name=name]', 'Ryan');
+  await page.press('Start chatting');
+  await page.see('.shell');
+  assert.deepEqual(await joinedFirst(page), ['JOIN #Programming,#mine,#other']);
+  await page.close();
+});
+test('choosing no channels joins none', async () => {
+  const page = await openPage();
+  await page.type('[name=name]', 'Ryan');
+  await page.click('.channel-picker summary');
+  await page.press('#swiftirc');
+  await page.seeText('Not joining any channels yet');
+  await page.press('Start chatting');
+  await page.until(() => document.querySelector('.channel-header h1')?.innerText === 'Network log');
+  assert.deepEqual(await joinedFirst(page), []);
+  await page.close();
+});
+test('suggestions are for SwiftIRC only, and channel keys survive', async () => {
+  const other = await openPage('?perform=/server+-j+%23libera+wss://web.libera.chat/webirc/websocket/');
+  await other.see('[name=channels]');
+  assert.equal(await other.visible('.suggested'), false);
+  await other.close();
+  const page = await openPage('?perform=/server+-j+%23club:secret,%23b+wss://irc.swiftirc.net:4443');
+  assert.equal(await chosen(page), '#club secret, #b');
+  await page.type('[name=name]', 'Ryan');
+  await page.press('Start chatting');
+  await page.see('.shell');
+  assert.deepEqual(await joinedFirst(page), ['JOIN #b', 'JOIN #club secret']);
+  await page.close();
+});

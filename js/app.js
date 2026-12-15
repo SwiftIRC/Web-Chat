@@ -86,7 +86,7 @@ const app = {
   async reconnect(id) {
     const options = app.remembered.get(id);
     if (!options) return app.addNetwork(id);
-    const result = await app.connect(app.networkInfo(id), { ...options, channels: app.savedChannels(id) });
+    const result = await app.connect(app.networkInfo(id), { ...options, channels: app.savedChannels(id) ?? [] });
     if (!result.ok && result.reason !== 'cancelled') { app.failures.set(id, result); app.emit('banners'); }
   },
   /** After logging in or registering part way through a visit. */

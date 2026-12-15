@@ -5,6 +5,16 @@
 .welcome-form h1 { font-size: 1.875rem; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
 .lede { color: var(--muted); margin-top: -.5rem; }
 .account-fields { display: grid; gap: 1rem; }
+.channel-picker summary { cursor: pointer; list-style: none; color: var(--muted); font-size: var(--small); overflow-wrap: anywhere; }
+.channel-picker summary::-webkit-details-marker { display: none; }
+.channel-picker summary .change { color: var(--ice); }
+.channel-picker summary:hover .change { text-decoration: underline; }
+.channel-picker[open] .change { display: none; }
+.channel-picker[open] > * + * { margin-top: .75rem; }
+.suggested { display: flex; flex-wrap: wrap; gap: .375rem; }
+.chip { padding: .25rem .625rem; border-radius: 1rem; border: 1px solid #48608a; color: var(--muted); font-size: var(--small); }
+.chip:hover { color: var(--text); background: var(--hover); }
+.chip[aria-pressed=true] { background: var(--ice); border-color: var(--ice); color: var(--ice-ink); font-weight: 600; }
 .account-fields .link-button { justify-self: start; }
 
 /* ---- shell ---- */

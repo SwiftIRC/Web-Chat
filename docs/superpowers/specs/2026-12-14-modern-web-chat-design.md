@@ -124,6 +124,12 @@ Ruled out: restyling the existing UI, whose `Qtv5.js` windows work against this 
   passwords are never saved, only held in memory. **(call)**
 - **Dropped connection:** retries with growing delays, rejoins, shows a "Reconnecting" bar.
 
+### Choosing channels
+
+The welcome form says "Joining #swiftirc" with a Change link. Opening it shows suggested
+channels to switch on or off and a box for any others; `config.js` sets the suggestions.
+It starts open for links and returning visitors. Clearing it joins nothing.
+
 ### Links
 
 - `?join=#a,#b` (encoded) prefills channels on the welcome form.

@@ -30,7 +30,7 @@ A page served over `https://` can only connect to `wss://` servers. Browsers enf
 
 ## Changing it
 
-`config.js` holds the networks, the channel newcomers land in, the help channel and a few limits.
+`config.js` holds the networks, the channel newcomers land in, the channels suggested to them, the help channel and a few limits.
 Only a network marked `swiftirc: true` gets the NickServ and ChanServ buttons.
 
     js/ircclient.js   the IRC engine; knows nothing about the page
