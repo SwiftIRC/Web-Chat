@@ -1,0 +1,21 @@
+/* SwiftIRC's own colours: deep navy, steel and ice blue. */
+:root {
+  --rail: #070d18;
+  --side: #0d1728;
+  --main: #131f35;
+  --raised: #1c2c48;
+  --hover: #22355674;
+  --line: rgb(124 196 255 / .13);
+  --text: #dbe5f5;
+  --muted: #9aabc7;
+  --ice: #7cc4ff;
+  --ice-ink: #06121f;
+  --amber: #e8b062;
+  --green: #9be38a;
+  --red: #ff9c95;
+  --font: Inter, "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
+  --small: .8125rem;
+  --radius: 8px;
+  --quick: .16s ease-out;
+}

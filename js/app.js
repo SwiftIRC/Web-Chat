@@ -1,0 +1,162 @@
+// Wires the pieces together and owns everything that spans networks.
+import { config } from '../config.js';
+import { parseLink } from './links.js';
+import { createServices } from './services.js';
+import { createSession, LOG } from './session.js';
+import { createSettings } from './settings.js';
+import { createStore } from './store.js';
+import { el, scheduled } from './ui/dom.js';
+import { openDialog } from './ui/dialog.js';
+import { richText } from './ui/text.js';
+import * as header from './ui/header.js';
+import * as rail from './ui/rail.js';
+import * as sidebar from './ui/sidebar.js';
+import * as welcome from './ui/welcome.js';
+
+const storage = (() => { try { return window.localStorage; } catch { return undefined; } })();
+const settings = createSettings(storage);
+const store = createStore({ maxMessages: config.maxMessages });
+const listeners = {};
+const $ = selector => document.querySelector(selector);
+
+const app = {
+  config, settings, store,
+  link: parseLink(location.search, config),
+  sessions: new Map(),
+  services: new Map(),
+  remembered: new Map(), // network id -> last connect options, for this visit only
+  banners: [],
+
+  on(name, fn) { (listeners[name] ??= new Set()).add(fn); return () => listeners[name].delete(fn); },
+  emit(name, ...args) { for (const fn of listeners[name] ?? []) fn(...args); },
+
+  get session() { return app.sessions.get(store.active.networkId); },
+  get buffer() { return store.networks.get(store.active.networkId)?.buffers.get(store.active.bufferKey); },
+  networkInfo(id) { return app.sessions.get(id)?.network ?? config.networks.find(n => n.id === id) ?? settings.get().networks.find(n => n.id === id); },
+
+  show(screen) {
+    $('#shell').hidden = screen !== 'chat';
+    app.emit('screen', screen);
+  },
+
+  async connect(network, options) {
+    const { id } = network;
+    store.addNetwork(id, network.name);
+    if (!app.sessions.has(id)) {
+      const session = createSession({ network, store, config });
+      app.sessions.set(id, session);
+      if (network.swiftirc) app.services.set(id, createServices(session, { timeout: config.servicesTimeout }));
+      app.emit('session', session);
+    }
+    const isNew = !app.remembered.has(id);
+    const result = await app.sessions.get(id).connect(options);
+    if (result.ok) {
+      app.remembered.set(id, options);
+      save(network, options);
+      if (store.active.networkId === null) store.setActive(id, LOG);
+      app.show('chat');
+    } else if (isNew && !app.saved(id)) app.forget(id);
+    else if (isNew) { app.sessions.delete(id); app.services.delete(id); }
+    return result;
+  },
+  saved: id => app.entered && settings.get().networks.some(n => n.id === id),
+  get entered() { return app.remembered.size > 0; },
+
+  forget(id) {
+    app.sessions.get(id)?.disconnect();
+    for (const map of [app.sessions, app.services, app.remembered]) map.delete(id);
+    store.removeNetwork(id);
+  },
+  reconnect(id) {
+    const options = app.remembered.get(id);
+    if (options) app.connect(app.networkInfo(id), { ...options, channels: app.savedChannels(id) });
+    else app.addNetwork(id);
+  },
+  savedChannels(id) {
+    const channels = settings.get().networks.find(n => n.id === id)?.channels;
+    return channels?.length ? channels : undefined;
+  },
+
+  open(networkId, key) { store.setActive(networkId, key); app.togglePanel(null); $('.composer textarea')?.focus(); },
+  openNetwork(id) {
+    const network = store.networks.get(id);
+    if (!app.sessions.has(id)) return app.addNetwork(id);
+    const last = lastOpen.get(id);
+    const key = network.buffers.has(last) ? last : [...network.buffers.values()].find(b => b.type === 'channel')?.key ?? LOG;
+    store.setActive(id, key);
+  },
+  closeBuffer(networkId, key) {
+    const buffer = store.networks.get(networkId).buffers.get(key);
+    if (buffer.type === 'channel' && buffer.joined) app.sessions.get(networkId).part(key);
+    else { app.sessions.get(networkId)?.forgetChannel(key); store.closeBuffer(networkId, key); }
+  },
+  togglePanel(name) {
+    const shell = $('#shell');
+    shell.dataset.panel = shell.dataset.panel === name ? '' : name ?? '';
+  },
+
+  addBanner(banner) { app.banners = [...app.banners.filter(b => b.id !== banner.id), banner]; app.emit('banners'); },
+  removeBanner(id) { app.banners = app.banners.filter(b => b.id !== id); app.emit('banners'); },
+
+  showTopic() {
+    const { name, topic } = app.buffer;
+    openDialog({ title: `Topic for ${name}`, body: el('p', { class: 'full-topic' }, topic ? richText(topic) : 'No topic is set.') });
+  },
+  browse() {}, addNetwork() {}, openSettings() {},
+};
+
+function save(network, { name, password = '', staySignedIn, url }) {
+  const { networks, ...current } = settings.get();
+  const entry = { id: network.id, name: network.name, url: url ?? network.url, protocol: network.protocol, account: password ? name : '', password, channels: networks.find(n => n.id === network.id)?.channels ?? [] };
+  settings.update({
+    lastName: name, staySignedIn: network.swiftirc ? Boolean(staySignedIn) : current.staySignedIn,
+    networks: [...networks.filter(n => n.id !== network.id), entry],
+  });
+}
+
+// Keep the list of channels to come back to up to date.
+const saveChannels = scheduled(() => {
+  const { networks } = settings.get();
+  let changed = false;
+  for (const entry of networks) {
+    if (store.networks.get(entry.id)?.status !== 'online') continue;
+    const channels = app.sessions.get(entry.id)?.channels() ?? entry.channels;
+    if (channels.join() !== entry.channels.join()) { entry.channels = channels; changed = true; }
+  }
+  if (changed) settings.update({ networks });
+});
+const lastOpen = new Map();
+store.on(change => {
+  if (change.what === 'buffer') saveChannels();
+  if (change.what === 'active') lastOpen.set(change.networkId, change.bufferKey);
+});
+
+// A link never joins by itself for someone who is signed in automatically.
+function offerLink() {
+  const { channels } = app.link;
+  const known = settings.get();
+  const saved = known.networks.find(n => n.id === app.link.networkId);
+  if (!channels.length || !known.staySignedIn || !saved?.password) return;
+  const missing = channels.filter(c => !saved.channels.includes(c));
+  if (!missing.length) return;
+  app.addBanner({
+    id: 'link', networkId: app.link.networkId,
+    draw: () => el('div', { class: 'banner' }, `This link opens ${missing.map(c => c.split(' ')[0]).join(', ')}.`,
+      el('button', { type: 'button', class: 'button small', onclick: () => { missing.forEach(c => app.sessions.get(app.link.networkId).join(c)); app.removeBanner('link'); } }, 'Join'),
+      el('button', { type: 'button', class: 'button small quiet', onclick: () => app.removeBanner('link') }, 'Not now')),
+  });
+}
+
+store.focused = document.hasFocus();
+window.addEventListener('focus', () => store.setFocused(true));
+window.addEventListener('blur', () => store.setFocused(false));
+for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, () => { if (!store.focused) store.setFocused(true); }, true);
+$('.scrim').addEventListener('click', () => app.togglePanel(null));
+window.addEventListener('keydown', event => { if (event.key === 'Escape' && $('#shell').dataset.panel) app.togglePanel(null); });
+
+offerLink();
+rail.mount($('.rail'), app);
+sidebar.mount($('.sidebar'), app);
+header.mount({ header: $('.channel-header'), banners: $('.banners') }, app);
+welcome.mount($('#welcome'), app);
+document.documentElement.dataset.ready = 'yes';

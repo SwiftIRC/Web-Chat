@@ -530,6 +530,8 @@ export function createSession({ network, store, config }) {
     network, connect, login, disconnect, join, raw, typing, loadOlder, members, whois, list, bans,
     send: say,
     part: name => send(`PART ${buffer(name)?.name ?? name}`),
+    channels: () => [...rejoin.values()],
+    forgetChannel: name => rejoin.delete(lower(name)),
     myRank: name => (client ? rankOf(client.Me, name) : 0),
     on(name, fn) {
       (listeners[name] ??= new Set()).add(fn);
