@@ -20,6 +20,7 @@ export function mount(root, app) {
   let shown = null;         // the buffer on screen
   let blocks = new Map();   // group key -> {signature, node}
   let stuck = true;         // following the newest message
+  let behind = false;       // something has arrived that is not drawn yet
 
   const distance = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
   function toBottom() {
@@ -102,6 +103,7 @@ export function mount(root, app) {
   }
 
   function draw() {
+    behind = false;
     const buffer = app.buffer;
     const switched = buffer !== shown;
     if (switched) { shown = buffer; blocks = new Map(); list.replaceChildren(); jump.hidden = true; }
@@ -140,7 +142,7 @@ export function mount(root, app) {
   }
 
   function fetchOlder() {
-    if (shown?.type === 'channel' && scroller.scrollTop < NEAR_TOP && shown.messages.length) app.session?.loadOlder(shown.key);
+    if (!behind && shown?.type === 'channel' && scroller.scrollTop < NEAR_TOP && shown.messages.length) app.session?.loadOlder(shown.key);
   }
 
   scroller.addEventListener('scroll', () => {
@@ -154,6 +156,6 @@ export function mount(root, app) {
   draw();
   return store.on(change => {
     const { networkId, bufferKey } = store.active;
-    if (change.what === 'active' || (change.networkId === networkId && change.bufferKey === bufferKey)) queue();
+    if (change.what === 'active' || (change.networkId === networkId && change.bufferKey === bufferKey)) { behind = true; queue(); }
   });
 }

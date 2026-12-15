@@ -365,6 +365,7 @@ export function createSession({ network, store, config }) {
       if (isMe(newNick)) {
         wanted.name = newNick;
         store.patchNetwork(id, { me: newNick });
+        add(here(), 'info', { text: `You’re now ${newNick}.` });
       }
       store.renameDm(id, nick, newNick);
       for (const key of sharedWith(newNick)) event(key, 'nick', nick, `is now known as ${newNick}`, tags);
@@ -530,6 +531,8 @@ export function createSession({ network, store, config }) {
     network, connect, login, disconnect, join, raw, typing, loadOlder, members, whois, list, bans,
     send: say,
     part: name => send(`PART ${buffer(name)?.name ?? name}`),
+    /** Log in as this account on the next reconnect. */
+    setLogin(name, password) { Object.assign(wanted, { account: name, password }); },
     channels: () => [...rejoin.values()],
     forgetChannel: name => rejoin.delete(lower(name)),
     myRank: name => (client ? rankOf(client.Me, name) : 0),

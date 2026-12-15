@@ -383,7 +383,7 @@ test('notices go to whoever claims them, otherwise to the log', async () => {
   assert.deepEqual(texts('*').filter(t => /mine|other/.test(t)), ['other', 'mine']);
 });
 test('a registered name starts a countdown and the forced rename is shown', async () => {
-  const { s, events, net } = await online();
+  const { s, events, net, buffer } = await online();
   s.receive(
     ':NickServ!services@swiftirc.services NOTICE Ryan :This nickname is registered and has protection enabled. If it belongs to you, type',
     ':NickServ!services@swiftirc.services NOTICE Ryan :/msg NickServ IDENTIFY Ryan password to identify to your account.',
@@ -391,6 +391,7 @@ test('a registered name starts a countdown and the forced rename is shown', asyn
   assert.deepEqual(events, [['name-owned', 'Ryan', 60]]);
   s.receive(':Ryan!u@h NICK :Guest123');
   assert.equal(net().me, 'Guest123');
+  assert.ok(buffer('#a').messages.some(m => m.kind === 'info' && m.text === 'You’re now Guest123.'));
   s.receive(':evil!u@h NOTICE Guest123 :This nickname is registered');
   mock.timers.tick(1000);
   assert.equal(events.length, 1);
@@ -449,4 +450,12 @@ test('a joined channel opens when the user asked for it', async () => {
   s.receive(':op!u@h INVITE Ryan #c');
   joined(s, '#forced');
   assert.equal(store.active.bufferKey, '#b');
+});
+test('a name registered during the visit is used when reconnecting', async () => {
+  const { s, session } = await online();
+  session.setLogin('Ryan', 'hunter2');
+  s.drop();
+  mock.timers.tick(1000);
+  const again = welcome({ login: true });
+  assert.ok(again.sent.includes('AUTHENTICATE PLAIN'));
 });
