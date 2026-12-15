@@ -145,6 +145,14 @@ test('bad names, bans and dead servers are told apart', async () => {
   mock.timers.tick(20_000);
   assert.equal((await slow).reason, 'unreachable');
 });
+test('when the server says why it hung up, that is passed on', async () => {
+  const { session } = make();
+  const result = session.connect({ name: 'x' });
+  sock().open();
+  sock().receive('ERROR :Closing Link: [1.2.3.4] (Throttled: Reconnecting too fast)');
+  sock().drop();
+  assert.deepEqual(await result, { ok: false, reason: 'refused', text: 'The server closed the connection: Throttled: Reconnecting too fast' });
+});
 test('a dropped connection is retried with growing delays and rejoins', async () => {
   const { s, net, session, buffer } = await online({ joins: ['#a', '#b'] });
   session.part('#b');

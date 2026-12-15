@@ -96,7 +96,10 @@ export function createSession({ network, store, config }) {
   }
 
   function lost() {
-    if (!wasOnline) return giveUp('unreachable', lastError || 'The server could not be reached.');
+    if (!wasOnline) {
+      const why = /\((.*)\)\s*$/.exec(lastError)?.[1] ?? lastError;
+      return why ? giveUp('refused', `The server closed the connection: ${why}`) : giveUp('unreachable', 'The server could not be reached.');
+    }
     drop();
     const delay = Math.min(30, 2 ** attempts++);
     store.patchNetwork(id, { status: 'reconnecting' });

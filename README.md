@@ -1,42 +1,61 @@
-Web-IRC
-A feature-rich Websocket IRC client in JavaScript
+# Web-Chat
 
-• Multi-server support.<br>
-• Multi-Document Interface allows viewing multiple windows at the same time<br>
-• Useful Dockwidgets and toolbars, which are all sortable and/or movable.<br>
-• Monitor panels are able to be tabified by dragging one ontop anothers titlebar.<br>
-• Support for both ws:// and wss:// connections (See note below)<br>
-• Auto-completion of nicknames, commands and channels. (tab-key)<br>
-• Text formatting supported: Bold, Underline, Reverse, Color, Italic, Strikethru, HexColor and Monospace<br>
-• Inline media embedding (Images, Audio, Video and YouTube urls)<br>
-• Somewhat Mobile-Friendly. See details below.<br>
+A modern web client for [SwiftIRC](https://swiftirc.net/). Pick a name and you're chatting, with
+no IRC knowledge needed. It grew out of [Web-IRC](https://github.com/SwiftIRC/Web-IRC) and still
+uses its IRC engine.
 
-Current IRCv3 Support:<br>
-• SASL (Currently only PLAIN)<br>
-• account-notify<br>
-• away-notify<br>
-• batch (includes chathistory)<br>
-• cap-notify<br>
-• chghost<br>
-• extended-join<br>
-• message-tags<br>
-• multi-prefix<br>
-• setname<br>
-• server-time (currently only used for chathistory)<br>
-• userhost-in-names<br>
-• echo-message (disabled by default, can be user enabled)<br>
-• client-only tags (See Note below)
+- Channels, private messages, members, replies, typing indicators and message history.
+- Buttons for registering a name, logging in, resetting a password, and registering and running a channel.
+- Every IRC command still works: type `/` to see the common ones. Anything else is sent to the server as typed.
+- Other IRC networks, on a computer or a phone.
 
-Currently only +typing is supported for client-only tags, and within IRC events and the special "TAGMSG". Up to three nicknames will be shown in a channels input element placeholder value, more than 3 results in "Multiple people are typing..."
+## Running it
 
-There's absolutely no setup required. Pure HTML/CSS/JavaScript. Connect to any IRC server that allows websockets and the underlying websocket protocol 'text.ircv3.net'
+There is nothing to build or install. Serve this folder with any web server:
 
-NOTE: Chromium based and FireFox do NOT allow ws:// sockets to be opened over a https:// connection! If you want to offer the ability to connect to both ws:// and wss:// this page must be hosted via http://, not https://. Unfortunately ONLY http connections can open both insecure and secure websockets, where https forces only secure sockets.
+    python3 -m http.server
 
-While testing, this does work on mobile web-browsers, chrome, firefox, even stock samsung internet, albiet with a few quirks. Certain things aren't standardized and implemented for mobile clients such as CSS "resize: both", while the control is visible, it does nothing.
-Other unique features requiring drag-n-drop have been forced with the usage of DragDropTouch.js
+To publish it, copy these to your server: `index.html`, `config.js`, `favicon.ico`, `css/`,
+`images/` and `js/`.
 
-You can specify a "perform" query string which will execute a SINGLE command if this field is present. Useful for linking to your server and/or channels you wish people to join. 
-Try out this <a href="https://chat.swiftirc.net/?perform=/server+-j+%23swiftirc,%23bullshit+wss://fiery.swiftirc.net:4443">Demo</a>.
+**Give it an address of its own.** People who choose "Stay signed in" have their password saved in
+their browser, unencrypted, where any other page on the same address could read it. Don't put it
+on a shared address such as `swiftirc.github.io`.
 
-or try this one from the github pager: <a href="https://swiftirc.github.io/Web-IRC/?perform=/server+-j+%23libera+wss://web.libera.chat/webirc/websocket/">Libera.Chat Demo</a>
+A page served over `https://` can only connect to `wss://` servers. Browsers enforce this.
+
+## Changing it
+
+`config.js` holds the networks, the channel newcomers land in, the help channel and a few limits.
+Only a network marked `swiftirc: true` gets the NickServ and ChanServ buttons.
+
+    js/ircclient.js   the IRC engine; knows nothing about the page
+    js/session.js     one connection: turns engine events into store changes
+    js/store.js       everything that is on screen
+    js/services.js    asks NickServ and ChanServ, and reads their answers
+    js/commands.js    what you type becomes actions
+    js/format.js      IRC colours and links, as data
+    js/ui/            draws the store; one file per area
+
+Text from the network is only ever added to the page as text, never as HTML. Please keep it that way.
+
+## Links
+
+| Link | What it does |
+|---|---|
+| `?join=%23help,%23minecraft` | Fills in the channels to join |
+| `?perform=/server+-j+%23help+wss://irc.swiftirc.net:4443` | The same, in Web-IRC's format |
+
+Web-IRC links may also suggest a name with `-i`. Nothing else in a link is used, and only listed networks
+and `wss://` addresses under `swiftirc.net` are accepted. Opening a link never connects or joins by itself.
+
+## Tests
+
+    npm test
+
+Needs Node 22 or newer, and Firefox for the interface tests. There are no packages to install: the
+tests drive Firefox directly, against the pretend server in `test/fake-server.js`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
