@@ -12,6 +12,7 @@ import * as composer from './ui/composer.js';
 import * as header from './ui/header.js';
 import * as members from './ui/members.js';
 import * as messages from './ui/messages.js';
+import * as extras from './ui/settings.js';
 import * as rail from './ui/rail.js';
 import * as sidebar from './ui/sidebar.js';
 import * as tools from './ui/tools.js';
@@ -21,6 +22,7 @@ const storage = (() => { try { return window.localStorage; } catch { return unde
 const settings = createSettings(storage);
 const store = createStore({ maxMessages: config.maxMessages });
 const listeners = {};
+let stopWelcome;
 const $ = selector => document.querySelector(selector);
 
 const app = {
@@ -62,6 +64,7 @@ const app = {
       app.remembered.set(id, options);
       save(network, options);
       if (store.active.networkId === null) store.setActive(id, LOG);
+      for (const known of settings.get().networks) if (app.networkInfo(known.id)) store.addNetwork(known.id, known.name);
       app.show('chat');
     } else if (isNew && !app.saved(id)) app.forget(id);
     else if (isNew) { app.sessions.delete(id); app.services.delete(id); }
@@ -92,7 +95,7 @@ const app = {
     return channels?.length ? channels : undefined;
   },
 
-  open(networkId, key) { store.setActive(networkId, key); app.togglePanel(null); $('.composer textarea')?.focus(); },
+  open(networkId, key) { store.setActive(networkId, key); app.togglePanel(null); if (matchMedia('(pointer: fine)').matches) $('.composer textarea')?.focus(); },
   openNetwork(id) {
     const network = store.networks.get(id);
     if (!app.sessions.has(id)) return app.addNetwork(id);
@@ -107,7 +110,10 @@ const app = {
   },
   togglePanel(name) {
     const shell = $('#shell');
-    shell.dataset.panel = shell.dataset.panel === name ? '' : name ?? '';
+    const opened = shell.dataset.panel ?? '';
+    shell.dataset.panel = opened === name ? '' : name ?? '';
+    if (shell.dataset.panel) $(`.${name} button`)?.focus();
+    else if (opened) $(`.show-${opened}`)?.focus();
   },
 
   /** Carries out what parseInput() returned. */
@@ -144,7 +150,13 @@ const app = {
     const { name, topic } = app.buffer;
     openDialog({ title: `Topic for ${name}`, body: el('p', { class: 'full-topic' }, topic ? richText(topic) : 'No topic is set.') });
   },
-  browse() {}, addNetwork() {}, openSettings() {},
+
+  /** The welcome screen, from scratch. */
+  start() {
+    stopWelcome?.();
+    app.show('welcome');
+    stopWelcome = welcome.mount($('#welcome'), app);
+  },
 };
 
 function save(network, { name, password = '', staySignedIn, url }) {
@@ -198,11 +210,12 @@ window.addEventListener('keydown', event => { if (event.key === 'Escape' && $('#
 
 offerLink();
 tools.install(app);
+extras.install(app);
 rail.mount($('.rail'), app);
 sidebar.mount($('.sidebar'), app);
 header.mount({ header: $('.channel-header'), banners: $('.banners') }, app);
 members.mount($('.members'), app);
 messages.mount($('.messages'), app);
 composer.mount($('.composer'), app);
-welcome.mount($('#welcome'), app);
+app.start();
 document.documentElement.dataset.ready = 'yes';

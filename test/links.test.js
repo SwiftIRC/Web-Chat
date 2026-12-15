@@ -45,3 +45,11 @@ test('a login in a link is ignored', () => {
   assert.ok(!JSON.stringify(link).includes('hunter2'));
   assert.deepEqual(link.channels, ['#a']);
 });
+
+test('server addresses', async () => {
+  const { addressProblem } = await import('../js/links.js');
+  assert.equal(addressProblem('wss://irc.example.org:4443/x', 'https:'), null);
+  assert.equal(addressProblem('ws://localhost:8000', 'http:'), null);
+  assert.ok(addressProblem('ws://irc.example.org', 'https:'));
+  for (const bad of ['', 'irc.example.org', 'https://x.y', 'javascript:alert(1)', 'wss://']) assert.ok(addressProblem(bad, 'http:'), bad);
+});

@@ -39,3 +39,11 @@ export function parseLink(search, config) {
   return (params.has('perform') && readPerform(params.get('perform'), config))
     || { networkId: id, url, nick: '', channels };
 }
+
+/** What is wrong with a typed server address, or null. `pageProtocol` is location.protocol. */
+export function addressProblem(address, pageProtocol) {
+  const url = URL.canParse(address) ? new URL(address) : null;
+  if (!url?.hostname || !/^wss?:$/.test(url.protocol)) return 'Addresses start with wss://, like wss://irc.example.org.';
+  if (url.protocol === 'ws:' && pageProtocol !== 'http:') return 'This page can only connect to secure addresses, which start with wss://.';
+  return null;
+}
