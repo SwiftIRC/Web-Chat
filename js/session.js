@@ -480,7 +480,7 @@ export function createSession({ network, store, config }) {
       const account = person?.account;
       return {
         nick, rank: rankOf(nick, name), prefix: person?.getPrefix(name)[0] ?? '',
-        away: /^G/.test(person?.away ?? ''), account: account && !/^[*0]$/.test(account) ? account : null,
+        host: person?.address?.split('@')[1] ?? '', away: /^G/.test(person?.away ?? ''), account: account && !/^[*0]$/.test(account) ? account : null,
       };
     });
   }

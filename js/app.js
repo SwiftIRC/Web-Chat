@@ -10,6 +10,7 @@ import { openDialog } from './ui/dialog.js';
 import { richText } from './ui/text.js';
 import * as composer from './ui/composer.js';
 import * as header from './ui/header.js';
+import * as members from './ui/members.js';
 import * as messages from './ui/messages.js';
 import * as rail from './ui/rail.js';
 import * as sidebar from './ui/sidebar.js';
@@ -28,6 +29,8 @@ const app = {
   services: new Map(),
   remembered: new Map(), // network id -> last connect options, for this visit only
   banners: [],
+  channelTools: [], // functions returning {label, run} or null
+  headerTools: (network, channel) => members.channelToolsButton(app, network, channel),
 
   on(name, fn) { (listeners[name] ??= new Set()).add(fn); return () => listeners[name].delete(fn); },
   emit(name, ...args) { for (const fn of listeners[name] ?? []) fn(...args); },
@@ -187,6 +190,7 @@ offerLink();
 rail.mount($('.rail'), app);
 sidebar.mount($('.sidebar'), app);
 header.mount({ header: $('.channel-header'), banners: $('.banners') }, app);
+members.mount($('.members'), app);
 messages.mount($('.messages'), app);
 composer.mount($('.composer'), app);
 welcome.mount($('#welcome'), app);
