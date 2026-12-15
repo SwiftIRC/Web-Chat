@@ -14,6 +14,7 @@ import * as members from './ui/members.js';
 import * as messages from './ui/messages.js';
 import * as rail from './ui/rail.js';
 import * as sidebar from './ui/sidebar.js';
+import * as tools from './ui/tools.js';
 import * as welcome from './ui/welcome.js';
 
 const storage = (() => { try { return window.localStorage; } catch { return undefined; } })();
@@ -44,7 +45,8 @@ const app = {
     app.emit('screen', screen);
   },
 
-  async connect(network, options) {
+  /** `quiet` connects without leaving the welcome screen or remembering anything. */
+  async connect(network, options, { quiet = false } = {}) {
     const { id } = network;
     store.addNetwork(id, network.name);
     if (!app.sessions.has(id)) {
@@ -55,6 +57,7 @@ const app = {
     }
     const isNew = !app.remembered.has(id);
     const result = await app.sessions.get(id).connect(options);
+    if (result.ok && quiet) return result;
     if (result.ok) {
       app.remembered.set(id, options);
       save(network, options);
@@ -76,6 +79,13 @@ const app = {
     const options = app.remembered.get(id);
     if (options) app.connect(app.networkInfo(id), { ...options, channels: app.savedChannels(id) });
     else app.addNetwork(id);
+  },
+  /** After logging in or registering part way through a visit. */
+  rememberLogin(id, login) {
+    const options = { ...app.remembered.get(id), ...login };
+    app.remembered.set(id, options);
+    app.sessions.get(id).setLogin(login.name, login.password);
+    save(app.networkInfo(id), options);
   },
   savedChannels(id) {
     const channels = settings.get().networks.find(n => n.id === id)?.channels;
@@ -187,6 +197,7 @@ $('.scrim').addEventListener('click', () => app.togglePanel(null));
 window.addEventListener('keydown', event => { if (event.key === 'Escape' && $('#shell').dataset.panel) app.togglePanel(null); });
 
 offerLink();
+tools.install(app);
 rail.mount($('.rail'), app);
 sidebar.mount($('.sidebar'), app);
 header.mount({ header: $('.channel-header'), banners: $('.banners') }, app);

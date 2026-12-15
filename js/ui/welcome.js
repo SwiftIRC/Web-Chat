@@ -30,7 +30,7 @@ export function mount(root, app) {
   const check = (id, label, hint) => el('label', { class: 'check' }, el('input', { type: 'checkbox', name: id }), el('span', {}, label, hint ? el('small', {}, hint) : null));
   const account = el('div', { class: 'account-fields', hidden: true }, password,
     check('staySignedIn', 'Stay signed in', 'Saves your password in this browser. Leave it off on a shared computer.'),
-    el('div', { class: 'account-extra' }));
+    network.swiftirc ? el('button', { type: 'button', class: 'link-button', onclick: () => app.forgotPassword(elements.name.value.trim()) }, 'Forgot your password?') : null);
   const channelField = channels.length ? field('Channels to join', { name: 'channels', value: channels.join(', ') }) : null;
   const problem = el('p', { class: 'form-status', role: 'alert' });
   const button = el('button', { class: 'button primary', type: 'submit' }, 'Start chatting');

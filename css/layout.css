@@ -5,7 +5,7 @@
 .welcome-form h1 { font-size: 1.875rem; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
 .lede { color: var(--muted); margin-top: -.5rem; }
 .account-fields { display: grid; gap: 1rem; }
-.account-extra:empty { display: none; }
+.account-fields .link-button { justify-self: start; }
 
 /* ---- shell ---- */
 .shell { display: grid; height: 100dvh; grid-template-columns: 4.5rem 15.5rem minmax(0, 1fr) 14.5rem; }
@@ -159,3 +159,9 @@ button.quote:hover { color: var(--text); }
 .rows li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
 .rows li > div { min-width: 0; overflow-wrap: anywhere; }
 .rows code { font-family: var(--mono); }
+
+/* ---- SwiftIRC tools ---- */
+.adder { display: flex; align-items: end; gap: .5rem; flex-wrap: wrap; }
+.adder .field { flex: 1 1 10rem; }
+select { padding: .625rem .75rem; border-radius: 6px; border: 1px solid #48608a; background: var(--rail); }
+.banner > span { flex: 1 1 auto; }
