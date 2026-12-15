@@ -147,3 +147,17 @@ test('removing a network forgets it', async () => {
   assert.ok(!(await stored(page)).includes('libera'));
   await page.close();
 });
+test('closing the tab asks first, but only while connected', async () => {
+  const asks = page => page.eval(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  const page = await openPage();
+  assert.equal(await asks(page), false);
+  await page.type('[name=name]', 'Ryan');
+  await page.press('Start chatting');
+  await page.see('.shell');
+  assert.equal(await asks(page), true);
+  await page.press('Settings');
+  await page.press('Leave SwiftIRC');
+  await page.see('.welcome');
+  assert.equal(await asks(page), false);
+  await page.close();
+});

@@ -208,6 +208,10 @@ store.focused = document.hasFocus();
 window.addEventListener('focus', () => store.setFocused(true));
 window.addEventListener('blur', () => store.setFocused(false));
 for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, () => { if (!store.focused) store.setFocused(true); }, true);
+// The browser supplies the wording, and only asks people who have used the page.
+window.addEventListener('beforeunload', event => {
+  if ([...store.networks.values()].some(network => network.status === 'online')) event.preventDefault();
+});
 $('.scrim').addEventListener('click', () => app.togglePanel(null));
 window.addEventListener('keydown', event => { if (event.key === 'Escape' && $('#shell').dataset.panel) app.togglePanel(null); });
 
