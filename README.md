@@ -12,9 +12,12 @@ uses its IRC engine.
 
 ## Running it
 
-There is nothing to build or install. Serve this folder with any web server:
+There is nothing to build or install. With Node 22 or newer:
 
-    python3 -m http.server
+    npm run serve
+
+Then open http://localhost:8080. Use `PORT=3000 npm run serve` for another port. Any other web server
+works too.
 
 To publish it, copy these to your server: `index.html`, `config.js`, `favicon.ico`, `css/`,
 `images/` and `js/`.

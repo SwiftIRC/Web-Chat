@@ -17,7 +17,7 @@ const REFUSALS = [
   ['bad-code', /code you specified .* is incorrect|invalid passcode/i],
   ['nothing-pending', /there is no .* confirmation pending|has expired/i],
   ['taken', /is already registered/i],
-  ['not-registered', /isn't registered|unregistered users may not/i],
+  ['not-registered', /isn't registered|isn't currently in use|unregistered users may not/i],
   ['not-allowed', /may not be registered|cannot be registered|is suspended/i],
   ['limit', /reached your limit|exceeded your limit|can only have \d+ access entries/i],
   ['not-found', /not found on .* access list|no matching entries/i],

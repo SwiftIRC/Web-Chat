@@ -1,27 +1,13 @@
 // Drives the real page in headless Firefox over WebDriver BiDi, with the IRC
 // server replaced by test/fake-server.js. No packages needed.
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { extname, join, normalize } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startServer } from '../serve.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon' };
-
-async function serve() {
-  const http = createServer(async (req, res) => {
-    const path = normalize(new URL(req.url, 'http://x').pathname);
-    try {
-      const body = await readFile(join(ROOT, path === '/' ? 'index.html' : path));
-      res.writeHead(200, { 'content-type': TYPES[extname(path === '/' ? '.html' : path)] ?? 'text/html', 'cache-control': 'no-store' });
-      res.end(body);
-    } catch { res.writeHead(404).end(); }
-  });
-  await new Promise(resolve => http.listen(0, '127.0.0.1', resolve));
-  return http;
-}
 
 async function launch() {
   const profile = await mkdtemp(join(tmpdir(), 'web-chat-test-'));
@@ -70,7 +56,7 @@ async function launch() {
 
 // Shared by the tests in one file; call closeBrowser() in an `after` hook.
 let shared;
-const start = () => (shared ??= Promise.all([serve(), launch()]).then(([http, firefox]) => ({ http, firefox })));
+const start = () => (shared ??= Promise.all([startServer(0), launch()]).then(([http, firefox]) => ({ http, firefox })));
 export async function closeBrowser() {
   if (!shared) return;
   const { http, firefox } = await shared;

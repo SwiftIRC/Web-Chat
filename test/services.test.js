@@ -155,6 +155,8 @@ test('changing who has access', async () => {
   assert.equal(missing.result.code, 'not-found');
   const stranger = await ask(s => s.accessAdd('#a', 'bob', 'voice'), 'ChanServ', 'Masks and unregistered users may not be on access lists.');
   assert.equal(stranger.result.code, 'not-registered');
+  const absent = await ask(s => s.accessAdd('#a', 'bob', 'voice'), 'ChanServ', 'Nick \x02bob\x02 isn\'t currently in use.');
+  assert.equal(absent.result.code, 'not-registered');
 });
 test('reading the access list in both layouts', async () => {
   const want = [{ name: 'Ryan', level: 10 }, { name: 'bob', level: 5 }];
