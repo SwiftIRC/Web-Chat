@@ -57,7 +57,9 @@ Ruled out: restyling the existing UI, whose `Qtv5.js` windows work against this 
     `RESETPASS nickname email` emails a code; `CONFIRM RESETPASS nickname code` logs you in;
     then `SET PASSWORD new-password`. Codes last 1 day.
     `RECOVER nickname [password]` removes whoever holds the nick or releases a services hold.
-    Its help lists no email confirmation step for new names.
+    New names must be confirmed within 1 day or they expire: `CONFIRM REGISTER code`.
+    Observed: registering logs you in at once (numeric 900), and the notice itself
+    contained the code.
   - `#swiftirc` is `+nrtHP`: guests are not muted, the server keeps history, and the topic
     is locked. `#help` is `+nrtH`. Guests speaking there is to be confirmed by hand.
   - ChanServ: `REGISTER channel [description]` needs a logged-in channel operator.
@@ -104,7 +106,7 @@ Ruled out: restyling the existing UI, whose `Qtv5.js` windows work against this 
   returns to this form with a plain message; it never silently continues as a guest.
 - **Name in use:** a guest is asked for another name. An account holder gets a temporary
   name, then a "Take my name back" button.
-- **Name belongs to an account:** services may rename the guest after a short delay. When
+- **Name belongs to an account:** services rename the guest after a warning (observed: 1 minute). When
   NickServ's notice arrives, show "This name belongs to someone. Log in or pick another",
   with the time limit if the notice gives one. If ignored, chat carries on and the forced
   rename is shown as "You're now Guest123". Entry is never blocked.
@@ -140,11 +142,15 @@ the result inside the form.
 | Tool | Shown to | Sends |
 |---|---|---|
 | Register name | guests | NickServ `REGISTER password email` |
+| Confirm name | after registering | NickServ `CONFIRM REGISTER code` |
 | Forgot password | welcome form and failed login | `RESETPASS`, `CONFIRM RESETPASS`, `SET PASSWORD` |
 | Get help | everyone | joins `#help` |
 | Register channel | logged-in channel operators | ChanServ `REGISTER #chan description` |
 | Who has access | logged-in users; ChanServ decides | ChanServ `ACCESS LIST/ADD/DEL` |
 
+- **Confirm name:** if NickServ's reply contains the code, show one "Confirm my name"
+  button that sends it; otherwise ask for the code from the email. Until confirmed, the
+  banner reads "Confirm within 1 day to keep this name".
 - **Forgot password** connects under a temporary guest name without joining channels, asks
   for name and email, then for the emailed code and a new password, then enters the chat.
 - **Who has access** offers Operator, Half-operator and Voice, not numbers. `ADD` accepts
@@ -243,8 +249,9 @@ go on a shared one such as `swiftirc.github.io`.
 - Automated with `node --test`: engine changes, command parsing, formatting (including
   hostile input), services reply matching, store behaviour, link parsing.
 - By hand in Firefox against SwiftIRC: guest entry, reconnect, history, narrow layout.
-- Registering a real name or channel, and a successful login, need a test account and
-  email from the owner. Until supplied, they are tested only against scripted replies and
+- Login and channel tools are checked live with a temporary account whose credentials are in
+  `~/.config/swiftirc-webchat-test.json`, outside the repo. Never commit or print them.
+- Password reset needs a real mailbox, so it is tested only against scripted replies and
   reported as such.
 
 ## Left to the builder
