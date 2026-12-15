@@ -82,7 +82,7 @@ export async function closeBrowser() {
 const asValue = v => (v?.type === 'undefined' ? undefined : v?.value === undefined ? null : v.value);
 const KEYS = { Enter: '\uE007', Tab: '\uE004', Escape: '\uE00C', Shift: '\uE008', ArrowDown: '\uE015', ArrowUp: '\uE013' };
 
-/** Opens the page in a clean profile. `server` configures the fake server; `stored` pre-fills localStorage. */
+/** Opens the page in a clean profile. Pass `server: null` to use the real network. `server` configures the fake server; `stored` pre-fills localStorage. */
 export async function openPage(query = '', { server = {}, stored = null, size = [1280, 800], wait = true } = {}) {
   const { http, firefox: { call, handlers } } = await start();
   const { userContext } = await call('browser.createUserContext');
@@ -92,7 +92,7 @@ export async function openPage(query = '', { server = {}, stored = null, size = 
   handlers.add(onEvent);
   const strip = source => source.replace(/^export /gm, '');
   const fakes = strip(await readFile(join(ROOT, 'test/fake-socket.js'), 'utf8')) + strip(await readFile(join(ROOT, 'test/fake-server.js'), 'utf8'));
-  await call('script.addPreloadScript', {
+  if (server) await call('script.addPreloadScript', {
     contexts: [context],
     functionDeclaration: `() => { ${fakes}
       if (!location.protocol.startsWith('http')) return;

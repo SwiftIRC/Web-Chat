@@ -50,7 +50,7 @@
 .me-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .me small { color: var(--muted); font-size: .75rem; }
 
-.main { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; background: var(--main); min-width: 0; min-height: 0; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; background: var(--main); min-width: 0; min-height: 0; }
 .channel-header { display: flex; align-items: center; gap: .75rem; height: 3.25rem; padding: 0 .75rem 0 1rem; border-bottom: 1px solid var(--line); }
 .channel-header h1 { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; }
 .topic { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--small); }

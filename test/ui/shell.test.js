@@ -139,3 +139,22 @@ test('a lost connection is shown and comes back', async () => {
   await page.until(() => server.sockets.length === 2 && !document.body.innerText.includes('Reconnecting'));
   await page.close();
 });
+test('a redraw never swallows a click', async () => {
+  const page = await openChat();
+  await page.eval(() => server.join('#help'));
+  await page.see('[data-buffer="#help"]');
+  const kept = await page.eval(async () => {
+    const button = document.querySelector('[data-buffer="#help"]');
+    document.querySelector('.composer textarea').focus();
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    button.focus();
+    server.say('Kat', '#help', 'Ryan: hi');
+    await new Promise(r => setTimeout(r, 100));
+    const held = button.isConnected;
+    button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    return held;
+  });
+  assert.ok(kept);
+  await page.until(() => document.querySelector('[data-buffer="#help"] .badge'));
+  await page.close();
+});

@@ -35,7 +35,7 @@ test('a custom address is checked, and a failure keeps the form open', async () 
   await page.until(() => server.socket.url === 'wss://irc.example.org');
   await page.eval(() => server.socket.drop());
   await page.seeText('Couldn’t reach the server');
-  assert.equal((await page.texts('.rail .network')).length, 1);
+  await page.until(() => document.querySelectorAll('.rail .network').length === 1);
   await page.close();
 });
 test('browsing channels', async () => {
@@ -93,7 +93,9 @@ test('on a phone the lists slide in and out', async () => {
   const page = await openChat({ size: [390, 844] });
   const inView = s => page.until(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && document.querySelector(sel).checkVisibility({ visibilityProperty: true }); }, s);
   const gone = s => page.until(sel => !document.querySelector(sel).checkVisibility({ visibilityProperty: true }), s);
-  const flat = () => page.eval(() => document.documentElement.scrollWidth <= innerWidth);
+  const flat = () => page.eval(() => [...document.querySelectorAll('.main, .main > *, .banner, .composer textarea, .message')].every(e => e.getBoundingClientRect().right <= innerWidth + 1));
+  await page.eval(() => server.receive(`:Kat!u@h TOPIC #swiftirc :${'a long topic '.repeat(20)}`));
+  await page.seeText('a long topic');
   assert.equal(await page.visible('.sidebar'), false);
   assert.ok(await flat());
   await page.press('Show channels');

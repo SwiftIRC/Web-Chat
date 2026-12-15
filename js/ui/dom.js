@@ -44,10 +44,28 @@ export function render(root, ...children) {
   if (key) [...root.querySelectorAll('[data-key]')].find(n => n.dataset.key === key)?.focus({ preventScroll: true });
 }
 
+// Replacing a button between press and release would lose the click, so
+// redraws wait while a pointer is down.
+let pressed = false;
+const held = new Set();
+window.addEventListener('pointerdown', () => { pressed = true; }, true);
+for (const type of ['pointerup', 'pointercancel', 'blur']) {
+  window.addEventListener(type, event => {
+    if (type === 'blur' && event.target !== window) return; // focus moving within the page
+    pressed = false;
+    setTimeout(() => { for (const run of held) { held.delete(run); run(); } });
+  }, true);
+}
+
 // Runs fn at most once per frame, and still runs in a background tab.
 export function scheduled(fn) {
   let timer = 0;
-  return () => { timer ||= setTimeout(() => { timer = 0; fn(); }, 16); };
+  const run = () => {
+    if (pressed) { held.add(run); return; }
+    timer = 0;
+    fn();
+  };
+  return () => { timer ||= setTimeout(run, 16); };
 }
 
 const hash = text => [...text.toLowerCase()].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7);
