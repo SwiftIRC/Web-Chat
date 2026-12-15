@@ -127,7 +127,8 @@ Ruled out: restyling the existing UI, whose `Qtv5.js` windows work against this 
 ### Choosing channels
 
 The welcome form says "Joining #swiftirc" with a Change link. Opening it shows suggested
-channels to switch on or off and a box for any others; `config.js` sets the suggestions.
+channels to switch on or off and a box for any others; `config.js` sets the suggestions
+and the order people join in.
 It starts open for links and returning visitors. Clearing it joins nothing.
 
 ### Links

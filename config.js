@@ -21,7 +21,8 @@ export const config = {
   defaultChannel: '#swiftirc',
   helpChannel: '#help',
   // Offered on the welcome screen. Pick ones that guests are able to join.
-  suggestedChannels: ['#swiftirc', '#help', '#rshelp', '#programming', '#minecraft', '#games', '#cooking'],
+  // People join in this order, and the first channel they join is the one that opens.
+  suggestedChannels: ['#swiftirc', '#discord', '#bullshit', '#help', '#rshelp', '#programming', '#minecraft', '#games', '#cooking'],
   maxMessages: 1000,      // kept in memory for each channel
   historyPage: 50,        // messages asked for at a time
   servicesTimeout: 10000, // ms to wait for NickServ or ChanServ

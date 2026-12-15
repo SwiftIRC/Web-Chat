@@ -24,10 +24,11 @@ export function mount(root, app) {
   const network = config.networks.find(n => n.id === link.networkId);
   const settings = app.settings.get();
   const saved = settings.networks.find(n => n.id === network.id);
-  // The first channel joined is the one that opens, so the main one leads.
-  const isMain = entry => network.swiftirc && entry.split(' ')[0].toLowerCase() === config.defaultChannel.toLowerCase();
-  const mainFirst = list => [...list.filter(isMain), ...list.filter(entry => !isMain(entry))];
-  const channels = mainFirst([...new Set([...link.channels, ...(saved?.channels ?? [])])]);
+  // The first channel joined is the one that opens, so the order matters.
+  const order = network.swiftirc ? config.suggestedChannels.map(c => c.toLowerCase()) : [];
+  const place = entry => { const at = order.indexOf(entry.split(' ')[0].toLowerCase()); return at < 0 ? order.length : at; };
+  const inOrder = list => [...list].sort((a, b) => place(a) - place(b));
+  const channels = inOrder([...new Set([...link.channels, ...(saved?.channels ?? [])])]);
   // Kept for trying again after a failed automatic login; never put in the page.
   let savedPassword = settings.staySignedIn ? saved?.password ?? '' : '';
 
@@ -50,7 +51,7 @@ export function mount(root, app) {
   function toggle(chan) {
     const picked = typedChannels(channelInput.value);
     const without = picked.filter(c => nameOf(c) !== chan.toLowerCase());
-    channelInput.value = (without.length < picked.length ? without : mainFirst([...picked, chan])).join(', ');
+    channelInput.value = (without.length < picked.length ? without : inOrder([...picked, chan])).join(', ');
     showPicked();
   }
   function showPicked() {
@@ -121,7 +122,7 @@ export function mount(root, app) {
     elements.hasAccount.checked = elements.staySignedIn.checked = true;
     elements.password.placeholder = 'Using your saved password';
     account.hidden = false;
-    go({ name: saved.nick || saved.account, account: saved.account, password: saved.password, staySignedIn: true, channels: saved.channels.length ? mainFirst(saved.channels) : undefined, url: saved.url });
+    go({ name: saved.nick || saved.account, account: saved.account, password: saved.password, staySignedIn: true, channels: saved.channels.length ? inOrder(saved.channels) : undefined, url: saved.url });
   } else elements.name.focus();
   return () => { stop(); root.replaceChildren(); };
 }
