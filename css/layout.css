@@ -4,6 +4,7 @@
 .welcome-form { align-self: center; justify-self: start; width: min(24rem, 100%); padding: 2rem 1.5rem 2rem 2.5rem; display: grid; gap: 1rem; }
 .welcome-form h1 { font-size: 1.875rem; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
 .lede { color: var(--muted); margin-top: -.5rem; }
+.classic { justify-self: center; font-size: var(--small); }
 .account-fields { display: grid; gap: 1rem; }
 .channel-picker summary { cursor: pointer; list-style: none; color: var(--muted); font-size: var(--small); overflow-wrap: anywhere; }
 .channel-picker summary::-webkit-details-marker { display: none; }

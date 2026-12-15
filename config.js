@@ -20,6 +20,7 @@ export const config = {
   defaultNetwork: 'swiftirc',
   defaultChannel: '#swiftirc',
   helpChannel: '#help',
+  classicClient: 'https://client.swiftirc.net/', // linked from the welcome screen; '' hides it
   // Offered on the welcome screen. Pick ones that guests are able to join.
   // People join in this order, and the first channel they join is the one that opens.
   suggestedChannels: ['#swiftirc', '#discord', '#bullshit', '#help', '#rshelp', '#programming', '#minecraft', '#games', '#cooking'],

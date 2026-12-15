@@ -298,3 +298,11 @@ test('channels are joined in the order they are suggested, then any others', asy
   assert.deepEqual(await joinedFirst(back), ['JOIN #swiftirc,#mine']);
   await back.close();
 });
+test('the landing page points to the classic client', async () => {
+  const page = await openPage();
+  assert.deepEqual(await page.eval(() => { const a = document.querySelector('.welcome a'); return a && [a.innerText, a.href]; }), ['Looking for a classic theme?', 'https://client.swiftirc.net/']);
+  await page.close();
+  const other = await openPage('?perform=/server+-j+%23libera+wss://web.libera.chat/webirc/websocket/');
+  assert.equal(await other.eval(() => document.querySelectorAll('.welcome a').length), 0);
+  await other.close();
+});

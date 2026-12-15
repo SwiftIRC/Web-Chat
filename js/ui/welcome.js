@@ -68,7 +68,8 @@ export function mount(root, app) {
   const form = el('form', { class: 'welcome-form', novalidate: true, onsubmit: submit },
     el('h1', {}, `Welcome to ${network.name}`),
     el('p', { class: 'lede' }, 'Pick a name and you’re in. No account needed.'),
-    name, check('hasAccount', 'I have an account'), account, picker, problem, button);
+    name, check('hasAccount', 'I have an account'), account, picker, problem, button,
+    network.swiftirc && config.classicClient ? el('a', { class: 'classic', href: config.classicClient }, 'Looking for a classic theme?') : null);
   const page = el('main', { class: 'welcome' }, el('div', { class: 'welcome-art', 'aria-hidden': 'true' }), form);
   const { elements } = form;
   elements.hasAccount.addEventListener('change', () => {
