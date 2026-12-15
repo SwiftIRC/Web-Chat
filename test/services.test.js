@@ -166,6 +166,29 @@ test('reading the access list in both layouts', async () => {
   assert.deepEqual([empty.result.ok, empty.result.data.entries], [true, []]);
   assert.equal((await ask(s => s.accessList('#a'), 'ChanServ', 'Access denied.')).result.code, 'denied');
 });
+const VC_ON = ['Video chat for #a: https://vc.swiftirc.net/a', 'Your personal video chat link (opens with your channel role):', 'https://vc.swiftirc.net/a#i=SeCrEt-1'];
+test('video chat gives a link to share and one to keep', async () => {
+  const on = await ask(s => s.videoChat('#a'), 'ChanServ', ...VC_ON);
+  assert.deepEqual(on.sent, ['PRIVMSG ChanServ :VC #a']);
+  assert.deepEqual(on.result.data, { link: 'https://vc.swiftirc.net/a', personal: 'https://vc.swiftirc.net/a#i=SeCrEt-1' });
+  assert.ok(!on.result.text.includes('SeCrEt'));
+  const guest = await ask(s => s.videoChat('#a'), 'ChanServ', VC_ON[0]);
+  assert.deepEqual(guest.result.data, { link: 'https://vc.swiftirc.net/a', personal: null });
+  const odd = await ask(s => s.videoChat('#a'), 'ChanServ', 'Video chat for #a: javascript:alert(1)');
+  assert.equal(odd.result.ok, false);
+});
+test('video chat that is off, and switching it on', async () => {
+  const off = await ask(s => s.videoChat('#a'), 'ChanServ', 'Video chat isn\'t enabled here — an op can run \x02/msg ChanServ VC #a SET ENABLED ON\x02.');
+  assert.equal(off.result.code, 'video-off');
+  const s = setup();
+  const result = s.services.setVideoChat('#a', true);
+  await flush();
+  await s.reply('ChanServ', 'Whatever it says.');
+  await flush();
+  await s.reply('ChanServ', ...VC_ON);
+  assert.equal((await result).ok, true);
+  assert.deepEqual(s.sent, ['PRIVMSG ChanServ :VC #a SET ENABLED ON', 'PRIVMSG ChanServ :VC #a']);
+});
 test('passwords are checked before they are sent', () => {
   assert.equal(checkPassword('correct-horse', 'Ryan'), null);
   for (const bad of ['short', 'has a space in it', 'Ryan', 'ryanryanryan', '', 'tab\tinpassword']) {

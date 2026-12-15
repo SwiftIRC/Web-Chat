@@ -1,7 +1,7 @@
 // The SwiftIRC buttons: everything people used to type at NickServ and
 // ChanServ. Only networks marked `swiftirc` in config.js get these.
 import { checkPassword } from '../services.js';
-import { el, icon } from './dom.js';
+import { el, icon, iconButton } from './dom.js';
 import { field, openDialog } from './dialog.js';
 import { PROBLEMS, nameProblem } from './welcome.js';
 
@@ -272,6 +272,31 @@ export function install(app) {
       if (await update(services.accessAdd(channel.name, input.value.trim(), role.value))) { input.value = ''; input.focus(); }
     }
   }
+
+  function showVideo(network, channel) {
+    const services = app.services.get(network.id);
+    const dialog = openDialog({ title: `Voice and video in ${channel.name}`, body: el('p', {}, 'Getting your link…') });
+    const mayChange = app.session.myRank(channel.key) >= 3;
+    const toggle = (label, on) => (mayChange ? el('button', { type: 'button', class: 'button', onclick: async () => {
+      dialog.setBody(el('p', {}, on ? 'Turning it on…' : 'Turning it off…'));
+      draw(await services.setVideoChat(channel.name, on));
+    } }, label) : null);
+    function draw(result) {
+      if (result.code === 'video-off') {
+        return dialog.setBody(el('p', {}, `Voice and video is turned off in ${channel.name}.${mayChange ? '' : ' An operator can turn it on.'}`), toggle('Turn it on', true));
+      }
+      if (!result.ok) return dialog.setBody(el('p', {}, explain(result)));
+      const { link, personal } = result.data;
+      dialog.setBody(
+        el('p', {}, personal ? 'Opens in a new tab, with your role in this channel.' : 'Opens in a new tab. Log in first if you want your role in this channel.'),
+        el('a', { class: 'button primary', href: personal ?? link, target: '_blank', rel: 'noopener noreferrer', onclick: () => dialog.close() }, 'Join voice and video'),
+        link ? el('p', { class: 'hint' }, 'To invite others, share ', el('a', { href: link, target: '_blank', rel: 'noopener noreferrer' }, link)) : null,
+        toggle('Turn it off', false));
+    }
+    services.videoChat(channel.name).then(draw);
+  }
+  app.videoButton = (network, channel) => (app.services.has(network.id) && channel.joined && registered(channel)
+    ? iconButton('video', 'Voice and video', { data: { key: 'video' }, onclick: () => showVideo(network, channel) }) : null);
 
   app.channelTools.push(
     (network, channel, rank) => (app.services.has(network.id) && rank >= 3 && !registered(channel) ? { label: 'Register channel', run: () => registerChannel(network, channel) } : null),

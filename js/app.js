@@ -96,13 +96,14 @@ const app = {
     return channels?.length ? channels : undefined;
   },
 
-  open(networkId, key) { app.chosen = true; store.setActive(networkId, key); app.togglePanel(null); if (matchMedia('(pointer: fine)').matches) $('.composer textarea')?.focus(); },
+  choose(networkId, key) { app.chosen = store.active.networkId !== networkId || store.active.bufferKey !== key.toLowerCase(); },
+  open(networkId, key) { app.choose(networkId, key); store.setActive(networkId, key); app.togglePanel(null); if (matchMedia('(pointer: fine)').matches) $('.composer textarea')?.focus(); },
   openNetwork(id) {
     const network = store.networks.get(id);
     if (!app.sessions.has(id)) return app.addNetwork(id);
     const last = lastOpen.get(id);
     const key = network.buffers.has(last) ? last : [...network.buffers.values()].find(b => b.type === 'channel')?.key ?? LOG;
-    app.chosen = true;
+    app.choose(id, key);
     store.setActive(id, key);
   },
   closeBuffer(networkId, key) {

@@ -5,6 +5,7 @@ import { stripFormat } from './format.js';
 const QUIET_FOR = 500; // ms without another notice means the reply is complete
 
 const REFUSALS = [
+  ['video-off', /video chat isn't enabled/i],
   ['not-logged-in', /need to be identified|password authentication required/i],
   ['unconfirmed', /must confirm your account/i],
   ['not-operator', /must be a channel operator/i],
@@ -42,6 +43,12 @@ function readAccess(lines) {
     const table = /^\s*\d+\s+(-?\d+)\s+(\S+)/.exec(line);
     return table ? [{ name: table[2], level: Number(table[1]) }] : [];
   });
+}
+
+// The personal link works like a key to the room, so it is kept out of `text`.
+function readVideo(lines) {
+  const links = lines.flatMap(line => line.match(/https:\/\/\S+/g) ?? []);
+  return { link: links.find(l => !l.includes('#')) ?? null, personal: links.find(l => l.includes('#')) ?? null };
 }
 
 export function createServices(session, { timeout }) {
@@ -82,7 +89,19 @@ export function createServices(session, { timeout }) {
     return { ok: false, code: refusal?.[0] ?? 'unknown', text, data: {} };
   }
 
+  async function videoChat(chan) {
+    const result = await ask('ChanServ', `VC ${oneWord(chan)}`, /^Video chat for \S+ https:\/\//im, readVideo);
+    return { ...result, text: result.text.replace(/(https:\/\/[^\s#]+)#\S+/g, '$1') };
+  }
+
   return {
+    videoChat,
+    /** Asks again afterwards, so the answer is the room's real state. */
+    async setVideoChat(chan, on) {
+      await ask('ChanServ', `VC ${oneWord(chan)} SET ENABLED ${on ? 'ON' : 'OFF'}`, /./);
+      return videoChat(chan);
+    },
+
     registerName: (password, email) => ask('NickServ', `REGISTER ${oneWord(password)} ${oneWord(email)}`,
       /^Nickname \S+ registered\b/m, lines => ({ code: /CONFIRM REGISTER ([A-Za-z0-9]+)/.exec(lines.join('\n'))?.[1] ?? null })),
 

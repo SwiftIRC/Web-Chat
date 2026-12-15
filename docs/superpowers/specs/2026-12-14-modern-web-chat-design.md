@@ -145,6 +145,7 @@ the result inside the form.
 | Confirm name | after registering | NickServ `CONFIRM REGISTER code` |
 | Forgot password | welcome form and failed login | `RESETPASS`, `CONFIRM RESETPASS`, `SET PASSWORD` |
 | Get help | everyone | joins `#help` |
+| Voice and video | registered channels | ChanServ `VC #chan`; operators also `SET ENABLED ON/OFF` |
 | Register channel | logged-in channel operators | ChanServ `REGISTER #chan description` |
 | Who has access | logged-in users; ChanServ decides | ChanServ `ACCESS LIST/ADD/DEL` |
 

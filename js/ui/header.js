@@ -13,6 +13,7 @@ export function mount({ header, banners }, app) {
       iconButton('menu', 'Show channels', { class: 'show-sidebar', data: { key: 'menu' }, onclick: () => app.togglePanel('sidebar') }),
       el('h1', {}, buffer ? (buffer.type === 'log' ? 'Network log' : buffer.name) : network.name),
       channel ? el('button', { type: 'button', class: 'topic', title: 'Show the whole topic', data: { key: 'topic' }, onclick: () => app.showTopic() }, richText(buffer.topic, { links: false })) : el('span', { class: 'topic' }),
+      channel ? app.videoButton?.(network, buffer) : null,
       channel ? app.headerTools?.(network, buffer) : null,
       channel ? iconButton('people', 'Show members', { class: 'show-members', data: { key: 'people' }, onclick: () => app.togglePanel('members') }) : null);
     render(banners,

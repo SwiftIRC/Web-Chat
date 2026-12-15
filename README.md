@@ -5,7 +5,8 @@ no IRC knowledge needed. It grew out of [Web-IRC](https://github.com/SwiftIRC/We
 uses its IRC engine.
 
 - Channels, private messages, members, replies, typing indicators and message history.
-- Buttons for registering a name, logging in, resetting a password, and registering and running a channel.
+- Buttons for registering a name, logging in, resetting a password, registering and running a channel,
+  and joining its voice and video room.
 - Every IRC command still works: type `/` to see the common ones. Anything else is sent to the server as typed.
 - Other IRC networks, on a computer or a phone.
 

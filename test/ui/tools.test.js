@@ -213,3 +213,42 @@ test('asking for help joins the help channel', async () => {
   await page.until(() => document.querySelector('.channel-header h1').innerText === '#help');
   await page.close();
 });
+const VC_ON = ['Video chat for #ours: https://vc.swiftirc.net/ours', 'Your personal video chat link (opens with your channel role):', 'https://vc.swiftirc.net/ours#i=SeCrEt'];
+test('joining voice and video', async () => {
+  const page = await loggedIn();
+  await answer(page, [['^VC #ours$', ...VC_ON]]);
+  await page.press('Voice and video');
+  await page.see('dialog a.primary');
+  assert.deepEqual(await page.eval(() => { const a = document.querySelector('dialog a.primary'); return [a.innerText, a.href, a.target, a.rel]; }),
+    ['Join voice and video', 'https://vc.swiftirc.net/ours#i=SeCrEt', '_blank', 'noopener noreferrer']);
+  await page.seeText('https://vc.swiftirc.net/ours');
+  assert.equal(await page.eval(() => document.body.innerText.includes('SeCrEt')), false);
+  await page.press('Close');
+  await page.click('[data-buffer="*"]');
+  await page.until(() => document.querySelector('.channel-header h1').innerText === 'Network log');
+  assert.equal(await page.eval(() => document.body.innerText.includes('SeCrEt')), false);
+  assert.equal(await page.visible('[aria-label="Voice and video"]'), false);
+  await page.close();
+});
+test('turning voice and video on and off is for operators', async () => {
+  const page = await loggedIn();
+  await answer(page, [['^VC #ours$', 'Video chat isn\'t enabled here — an op can run /msg ChanServ VC #ours SET ENABLED ON.'], ['SET ENABLED ON', 'Done.']]);
+  await page.press('Voice and video');
+  await page.seeText('Voice and video is turned off in #ours');
+  assert.equal(await page.eval(() => [...document.querySelectorAll('dialog button')].some(b => b.innerText === 'Turn it on')), false);
+  await page.press('Close');
+  await page.eval(() => server.receive(':ChanServ!s@s MODE #ours +o Ryan'));
+  await page.until(() => [...document.querySelectorAll('.members h2')].some(h => h.innerText === 'Operators 2'));
+  await page.press('Voice and video');
+  await page.press('Turn it on');
+  await page.until(() => server.asked.includes('VC #ours SET ENABLED ON'));
+  await page.close();
+});
+test('voice and video needs a registered channel', async () => {
+  const page = await openChat();
+  await page.eval(() => { server.modes['#new'] = 'nt'; server.join('#new'); });
+  await page.click('[data-buffer="#new"]');
+  await page.until(() => document.querySelector('.channel-header h1').innerText === '#new');
+  assert.equal(await page.visible('[aria-label="Voice and video"]'), false);
+  await page.close();
+});
