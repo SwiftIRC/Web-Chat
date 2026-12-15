@@ -23,13 +23,15 @@ export function mount(root, app) {
   const network = config.networks.find(n => n.id === link.networkId);
   const settings = app.settings.get();
   const saved = settings.networks.find(n => n.id === network.id);
-  const channels = link.channels.length ? link.channels : saved?.channels ?? [];
+  const channels = [...new Set([...link.channels, ...(saved?.channels ?? [])])];
+  // Kept for trying again after a failed automatic login; never put in the page.
+  let savedPassword = settings.staySignedIn ? saved?.password ?? '' : '';
 
   const name = field('Name', { name: 'name', value: link.nick || settings.lastName, maxlength: 30, autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false' });
   const password = field('Password', { name: 'password', type: 'password', autocomplete: 'current-password' });
   const check = (id, label, hint) => el('label', { class: 'check' }, el('input', { type: 'checkbox', name: id }), el('span', {}, label, hint ? el('small', {}, hint) : null));
   const account = el('div', { class: 'account-fields', hidden: true }, password,
-    check('staySignedIn', 'Stay signed in', 'Saves your password in this browser. Leave it off on a shared computer.'),
+    network.swiftirc ? check('staySignedIn', 'Stay signed in', 'Saves your password in this browser. Leave it off on a shared computer.') : null,
     network.swiftirc ? el('button', { type: 'button', class: 'link-button', onclick: () => app.forgotPassword(elements.name.value.trim()) }, 'Forgot your password?') : null);
   const channelField = channels.length ? field('Channels to join', { name: 'channels', value: channels.join(', ') }) : null;
   const problem = el('p', { class: 'form-status', role: 'alert' });
@@ -56,9 +58,10 @@ export function mount(root, app) {
     say(bad);
     if (bad) return elements.name.focus();
     const usePassword = elements.hasAccount.checked;
-    if (usePassword && !elements.password.value) { say('Enter your password, or untick “I have an account”.'); return elements.password.focus(); }
+    const password = elements.password.value || (nick === saved?.account ? savedPassword : '');
+    if (usePassword && !password) { say('Enter your password, or untick “I have an account”.'); return elements.password.focus(); }
     const typed = elements.channels?.value.split(',').map(c => c.trim()).filter(Boolean).map(c => (c.startsWith('#') ? c : `#${c}`));
-    await go({ name: nick, password: usePassword ? elements.password.value : '', staySignedIn: usePassword && elements.staySignedIn.checked, channels: typed?.length ? typed : undefined, url: link.url });
+    await go({ name: nick, password: usePassword ? password : '', staySignedIn: usePassword && Boolean(elements.staySignedIn?.checked), channels: typed?.length ? typed : undefined, url: link.url });
   }
 
   async function go(options) {
@@ -67,11 +70,13 @@ export function mount(root, app) {
     const result = await app.connect(network, options);
     busy(false);
     elements.password.value = '';
-    if (result.ok) { elements.staySignedIn.checked = false; return; }
+    if (result.ok) { if (elements.staySignedIn) elements.staySignedIn.checked = false; return; }
     if (result.reason === 'cancelled') return;
     app.show('welcome');
     say(PROBLEMS[result.reason] ?? result.text);
     if (result.reason === 'bad-password') {
+      savedPassword = '';
+      elements.password.placeholder = '';
       elements.hasAccount.checked = true;
       account.hidden = false;
       elements.password.focus();
@@ -83,7 +88,11 @@ export function mount(root, app) {
     page.hidden = screen !== 'welcome';
     if (!page.hidden) elements.name.focus();
   });
-  if (settings.staySignedIn && saved?.password) {
+  if (savedPassword) {
+    elements.name.value = saved.account;
+    elements.hasAccount.checked = elements.staySignedIn.checked = true;
+    elements.password.placeholder = 'Using your saved password';
+    account.hidden = false;
     go({ name: saved.account, password: saved.password, staySignedIn: true, channels: saved.channels.length ? saved.channels : undefined, url: saved.url });
   } else elements.name.focus();
   return () => { stop(); root.replaceChildren(); };

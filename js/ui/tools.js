@@ -120,6 +120,7 @@ export function install(app) {
       }, { label: 'Cancel' }],
     });
   }
+  app.logIn = logIn;
   const staySignedIn = () => el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'stay' }),
     el('span', {}, 'Stay signed in', el('small', {}, 'Saves your password in this browser. Leave it off on a shared computer.')));
 
@@ -174,7 +175,7 @@ export function install(app) {
   app.forgotPassword = name => {
     const network = app.config.networks.find(n => n.swiftirc);
     const { id } = network;
-    let finished = false, account = '';
+    let finished = false, account = '', confirmed = false, changed = false;
     const dialog = openDialog({
       title: 'Forgot your password?',
       body: [el('p', {}, 'We’ll have NickServ email you a code.'), field('Account name', { name: 'reset-name', value: name, autocomplete: 'username' }), emailField('The one you registered with.')],
@@ -205,8 +206,19 @@ export function install(app) {
       const bad = code ? checkPassword(password, account) : 'Enter the code from the email.';
       if (bad) { dialog.say(bad); return false; }
       dialog.say('Changing your password…', 'info');
-      const result = await app.services.get(id).finishReset(account, code, password);
-      if (!result.ok) { dialog.say(explain(result)); return false; }
+      // The code works once, so after a setback carry on from the step that failed.
+      const services = app.services.get(id);
+      if (!changed && store.networks.get(id)?.status !== 'online') { dialog.say('The connection was lost. Close this and ask for a new code.'); return false; }
+      if (!confirmed) {
+        const result = await services.confirmReset(account, code);
+        if (!result.ok) { dialog.say(explain(result)); return false; }
+        confirmed = true;
+      }
+      if (!changed) {
+        const result = await services.setPassword(password);
+        if (!result.ok) { dialog.say(explain(result)); return false; }
+        changed = true;
+      }
       const connected = await app.connect(network, { name: account, password, url: app.link.url, channels: app.link.channels.length ? app.link.channels : app.savedChannels(id) });
       if (!connected.ok) { dialog.say(PROBLEMS[connected.reason] ?? connected.text); return false; }
       finished = true;

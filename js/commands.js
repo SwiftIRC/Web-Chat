@@ -101,8 +101,16 @@ function command(name, rest, ctx) {
   }
 }
 
+// A password command that would go out as ordinary chat: pasted below another
+// line, typed after a space, or missing its slash.
+const STRAY_PASSWORD = /^\s*\/*\s*(?:(?:msg|query|raw\s+privmsg)\s+)?(?:nickserv|ns)\s+:?(?:identify|id|register|confirm|recover|group|ghost|set\s+password)\s+\S|^\s*\/+\s*identify\s+\S/i;
+
 export function parseInput(input, ctx) {
   const lines = input.split(/[\r\n]+/).map(l => l.replace(/\0/g, '')).filter(l => l.trim());
+  const isCommand = (line, index) => index === 0 && /^\/[^/\s]/.test(line);
+  if (lines.some((line, index) => !isCommand(line, index) && STRAY_PASSWORD.test(line))) {
+    return [fail('That looks like it has a password in it, so nothing was sent. Type the command on its own, starting with /.')];
+  }
   return lines.flatMap((line, index) => {
     if (line.startsWith('//')) return [say(ctx.target, line.slice(1))];
     const m = index === 0 && /^\/(\S+) *(.*)$/.exec(line);

@@ -144,3 +144,26 @@ test('marks replayed history and reports the end of the batch', () => {
   assert.equal(messages[1].at(-1).history, undefined);
   assert.deepEqual(ends[0][1], { type: 'chathistory', params: ['#a'], count: 1 });
 });
+test('nicknames and channels named like JavaScript internals are ordinary', () => {
+  const c = joined('#a', '#constructor');
+  for (const nick of ['hasOwnProperty', '__proto__', 'constructor', 'toString']) {
+    const heard = listen(c, 'privmsg');
+    c.Socket.receive(`:${nick}!u@h JOIN #a`, `:${nick}!u@h PRIVMSG #a :hi`, `:op!u@h PRIVMSG #a :still here`, `:${nick}!u@h NICK ${nick}2`, `:${nick}2!u@h QUIT :bye`);
+    assert.equal(heard.length, 2, nick);
+  }
+  assert.deepEqual(c.ICL['#a'].Nicks, ['op', 'me', 'n', 'z']);
+});
+test('one line that cannot be handled does not stop the next', t => {
+  t.mock.method(console, 'error', () => {});
+  const c = joined('#a');
+  let calls = 0;
+  c.addListener('privmsg', null, () => { calls++; throw new Error('boom'); });
+  assert.doesNotThrow(() => c.Socket.receive(':n!u@h PRIVMSG #a :x', ':n!u@h PRIVMSG #a :y'));
+  assert.equal(calls, 2);
+});
+test('asking who is in another channel does not disturb this one', () => {
+  const c = joined('#a');
+  c.ParseLine(':s 353 me = #other :n');
+  assert.doesNotThrow(() => c.ParseLine(':n!u@h NICK nn'));
+  assert.ok(c.ICL['#a'].Nicks.includes('nn'));
+});

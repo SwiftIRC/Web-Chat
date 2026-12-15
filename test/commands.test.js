@@ -89,3 +89,14 @@ test('commands are described for the suggestion list', () => {
   for (const n of 'join part msg query me notice nick topic kick ban unban op deop voice devoice invite whois away list ns cs raw quit'.split(' ')) assert.ok(names.includes(n), n);
   assert.ok(COMMANDS.every(c => c.help));
 });
+test('a password command that is not a command is stopped, not sent as chat', () => {
+  for (const text of ['/join #staff\n/ns identify hunter2', ' /ns identify hunter2', 'hi\n  /msg NickServ id hunter2', 'ns identify hunter2', 'nickserv register hunter2 a@b.c', '//ns id hunter2', 'x\n/identify hunter2']) {
+    const actions = parseInput(text, ctx);
+    assert.deepEqual(actions.map(a => a.type), ['error'], text);
+    assert.ok(!JSON.stringify(actions).includes('hunter2'));
+  }
+  assert.equal(parseInput('ns is down again', ctx)[0].type, 'say');
+});
+test('extra spaces do not hide a password', () => {
+  for (const text of ['/ns set  password pw', '/ns   identify  pw', '/raw PRIVMSG  NickServ :identify pw']) assert.equal(parseInput(text, ctx)[0].secret, true, text);
+});

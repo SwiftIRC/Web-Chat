@@ -13,8 +13,15 @@ export function openDialog({ title, body, actions = [], onClose, wide = false })
       const action = actions[Number(event.submitter?.dataset.action ?? 0)];
       const buttons = [...form.querySelectorAll('.dialog-actions button')];
       buttons.forEach(b => { b.disabled = true; });
-      const result = action ? await action.run?.(api) : undefined;
-      buttons.forEach(b => { b.disabled = false; });
+      let result = false;
+      try {
+        result = await action?.run?.(api);
+      } catch (error) {
+        console.error(error);
+        api.say('Something went wrong. Close this and try again.');
+      } finally {
+        buttons.forEach(b => { b.disabled = false; });
+      }
       if (result !== false) close();
     },
   },

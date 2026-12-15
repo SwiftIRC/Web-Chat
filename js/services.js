@@ -32,6 +32,7 @@ const oneLine = text => String(text).replace(/[\x00-\x1f]+/g, '');
 export function checkPassword(password, nick) {
   if (/\s/.test(password)) return 'Passwords can’t contain spaces.';
   if (password.length < 10) return 'Use at least 10 characters.';
+  if (password.length > 50) return 'Use 50 characters or fewer.';
   if (password.toLowerCase() === nick.toLowerCase()) return 'Your password can’t be your name.';
   return null;
 }
@@ -52,7 +53,7 @@ function readVideo(lines) {
 }
 
 export function createServices(session, { timeout }) {
-  const waiting = {}; // service -> the request being answered
+  const waiting = Object.create(null); // service -> the request being answered
   const queues = {};  // service -> promise for the request before
 
   session.on('notice', (nick, text) => {
@@ -109,11 +110,10 @@ export function createServices(session, { timeout }) {
 
     requestReset: (name, email) => ask('NickServ', `RESETPASS ${oneWord(name)} ${oneWord(email)}`, /reset email for .* has been sent/i),
 
-    async finishReset(name, code, newPassword) {
-      const confirmed = await ask('NickServ', `CONFIRM RESETPASS ${oneWord(name)} ${oneWord(code)}`, /you are now identified/i);
-      if (!confirmed.ok) return confirmed;
-      return ask('NickServ', `SET PASSWORD ${oneWord(newPassword)}`, /password for .* changed/i);
-    },
+    /** Uses up the code and logs in, after which setPassword() works. */
+    confirmReset: (name, code) => ask('NickServ', `CONFIRM RESETPASS ${oneWord(name)} ${oneWord(code)}`, /you are now identified/i),
+
+    setPassword: password => ask('NickServ', `SET PASSWORD ${oneWord(password)}`, /password for .* changed/i),
 
     recoverName: name => ask('NickServ', `RECOVER ${oneWord(name)}`,
       /regained control|ghost with your nick|hold on .* released|has been removed|no one is using your nick/i),

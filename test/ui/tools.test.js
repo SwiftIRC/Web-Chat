@@ -252,3 +252,30 @@ test('voice and video needs a registered channel', async () => {
   assert.equal(await page.visible('[aria-label="Voice and video"]'), false);
   await page.close();
 });
+test('a password reset can be picked up after something goes wrong', async () => {
+  const page = await openPage('', { server: { password: 'brand-new-pass' } });
+  await answer(page, [
+    ['^RESETPASS', 'Password reset email for \x02Ryan\x02 has been sent.'],
+    ['^CONFIRM RESETPASS', 'You are now identified as \x02Ryan\x02.'],
+    ['^SET PASSWORD first-choice-pw', 'Please try again with a more obscure password.'],
+    ['^SET PASSWORD brand-new-pass', 'Password for \x02Ryan\x02 changed.'],
+  ]);
+  await page.type('[name=name]', 'Ryan');
+  await page.click('[name=hasAccount]');
+  await page.press('Forgot your password?');
+  await page.type('[name=email]', 'a@b.c');
+  await page.press('Email me a code');
+  await page.type('[name=code]', 'c0de');
+  await page.type('[name=new-password]', 'first-choice-pw');
+  await page.press('Change password');
+  await page.seeText('stronger password');
+  await page.eval(() => { server.options.password = 'not-yet-synced'; });
+  await page.type('[name=new-password]', 'brand-new-pass');
+  await page.press('Change password');
+  await page.seeText('That password didn’t work');
+  await page.eval(() => { server.options.password = 'brand-new-pass'; });
+  await page.press('Change password');
+  await page.seeText('Logged in as Ryan');
+  assert.deepEqual(await asked(page), ['RESETPASS Ryan a@b.c', 'CONFIRM RESETPASS Ryan c0de', 'SET PASSWORD first-choice-pw', 'SET PASSWORD brand-new-pass']);
+  await page.close();
+});

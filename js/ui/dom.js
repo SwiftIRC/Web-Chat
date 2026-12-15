@@ -35,25 +35,38 @@ export function icon(name) {
 export const iconButton = (name, label, props = {}) =>
   el('button', { type: 'button', 'aria-label': label, title: label, ...props, class: `icon-button ${props.class ?? ''}` }, icon(name));
 
-// Replaces a region's contents. Anything focused keeps focus if its data-key survives.
+// Replaces a region's contents. Anything focused keeps focus if its data-key
+// survives, and the region and any [data-scroll] part of it stay scrolled.
 export function render(root, ...children) {
   const key = root.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
-  const { scrollTop } = root;
+  const scrolled = () => [root, ...root.querySelectorAll('[data-scroll]')];
+  const tops = scrolled().map(part => part.scrollTop);
   root.replaceChildren(...children.flat(Infinity).filter(Boolean));
-  root.scrollTop = scrollTop;
+  scrolled().forEach((part, i) => { part.scrollTop = tops[i] ?? 0; });
   if (key) [...root.querySelectorAll('[data-key]')].find(n => n.dataset.key === key)?.focus({ preventScroll: true });
 }
 
 // Replacing a button between press and release would lose the click, so
 // redraws wait while a pointer is down.
-let pressed = false;
+// A release can go missing (a menu or a drag may take it), so never wait long.
+const LONGEST_PRESS = 1000;
+let pressed = false, pressTimer;
 const held = new Set();
-window.addEventListener('pointerdown', () => { pressed = true; }, true);
-for (const type of ['pointerup', 'pointercancel', 'blur']) {
+function release() {
+  clearTimeout(pressTimer);
+  pressed = false;
+  setTimeout(() => { for (const run of held) { held.delete(run); run(); } });
+}
+window.addEventListener('pointerdown', event => {
+  if (event.button !== 0) return;
+  pressed = true;
+  clearTimeout(pressTimer);
+  pressTimer = setTimeout(release, LONGEST_PRESS);
+}, true);
+for (const type of ['pointerup', 'pointercancel', 'contextmenu', 'dragend', 'blur']) {
   window.addEventListener(type, event => {
     if (type === 'blur' && event.target !== window) return; // focus moving within the page
-    pressed = false;
-    setTimeout(() => { for (const run of held) { held.delete(run); run(); } });
+    release();
   }, true);
 }
 

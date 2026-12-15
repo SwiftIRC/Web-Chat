@@ -158,3 +158,63 @@ test('a redraw never swallows a click', async () => {
   await page.until(() => document.querySelector('[data-buffer="#help"] .badge'));
   await page.close();
 });
+const signedIn = channels => ({ lastName: 'Ryan', notifications: false, staySignedIn: true, networks: [{ id: 'swiftirc', name: 'SwiftIRC', url: 'wss://fiery.swiftirc.net:4443', protocol: 'text.ircv3.net', account: 'Ryan', password: 'correct-horse', channels }] });
+test('a signed-in visitor who could not connect stays signed in', async () => {
+  const page = await openPage('', { server: { password: 'correct-horse', auto: false }, stored: signedIn(['#ours']) });
+  await page.until(() => server.sockets.length === 1);
+  await page.eval(() => { server.socket.drop(); server.auto = true; });
+  await page.seeText('Couldn’t reach the server');
+  assert.equal(await page.eval(() => document.querySelector('[name=hasAccount]').checked), true);
+  await page.press('Start chatting');
+  await page.seeText('Logged in as Ryan');
+  assert.ok((await page.eval(() => localStorage.getItem('Web-Chat.settings'))).includes('correct-horse'));
+  await page.close();
+});
+test('a link adds to the channels a guest already had', async () => {
+  const page = await openPage('?join=%23fresh', { stored: { ...signedIn(['#mine']), staySignedIn: false } });
+  assert.equal(await page.eval(() => document.querySelector('[name=channels]').value), '#fresh, #mine');
+  await page.close();
+});
+test('staying signed in is only offered where it works', async () => {
+  const page = await openPage('?perform=/server+-j+%23libera+wss://web.libera.chat/webirc/websocket/');
+  await page.click('[name=hasAccount]');
+  await page.see('[name=password]');
+  assert.equal(await page.visible('[name=staySignedIn]'), false);
+  await page.close();
+});
+test('tapping a badge opens the channel instead of leaving it', async () => {
+  const page = await openChat();
+  await page.eval(() => { server.join('#help'); server.say('Kat', '#help', 'Ryan: hi'); });
+  await page.see('[data-buffer="#help"] .badge');
+  const under = await page.eval(() => { const r = document.querySelector('[data-buffer="#help"] .badge').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('button').dataset.buffer ?? 'leave'; });
+  assert.equal(under, '#help');
+  await page.close();
+});
+test('the channel list keeps its place', async () => {
+  const page = await openChat();
+  await page.eval(() => { for (let i = 0; i < 40; i++) server.join(`#room${i}`); });
+  await page.until(() => document.querySelectorAll('.buffer').length > 40);
+  await page.eval(() => { document.querySelector('.buffers').scrollTop = 400; server.say('Kat', '#room3', 'Ryan: hi'); });
+  await page.see('.rail .badge');
+  assert.equal(await page.eval(() => document.querySelector('.buffers').scrollTop), 400);
+  await page.close();
+});
+test('a right-click does not freeze the chat', async () => {
+  const page = await openChat();
+  await page.eval(() => { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 2 })); server.say('Kat', '#swiftirc', 'after the menu'); });
+  await page.seeText('after the menu');
+  await page.eval(() => { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); server.say('Kat', '#swiftirc', 'release never came'); });
+  await page.seeText('release never came');
+  await page.close();
+});
+test('a login that stops working says so and offers to log in', async () => {
+  const page = await openPage('', { server: { password: 'correct-horse' }, stored: signedIn(['#ours']) });
+  await page.until(() => document.querySelector('.channel-header h1')?.innerText === '#ours');
+  await page.eval(() => { server.options.password = 'changed-it'; server.socket.drop(); });
+  await page.seeText('That password didn’t work');
+  await page.press('Log in');
+  await page.type('[name=login-password]', 'changed-it');
+  await page.press('Log in');
+  await page.until(() => !document.querySelector('dialog') && document.body.innerText.includes('Logged in as Ryan'));
+  await page.close();
+});

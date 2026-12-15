@@ -40,10 +40,10 @@
 .buffer.active { background: var(--raised); color: #fff; }
 .buffer.away .name { font-style: italic; }
 .dot { width: .625rem; height: .625rem; border-radius: 50%; background: var(--who); }
-.leave { position: absolute; right: .25rem; width: 1.5rem; height: 1.5rem; opacity: 0; background: var(--side); }
-.buffer-row:hover .leave, .leave:focus-visible, .buffer.active + .leave { opacity: 1; }
+.leave { position: absolute; right: .25rem; width: 1.5rem; height: 1.5rem; opacity: 0; pointer-events: none; background: var(--side); }
+.buffer-row:hover .leave, .leave:focus-visible, .buffer.active + .leave { opacity: 1; pointer-events: auto; }
 .buffer.active + .leave { background: var(--raised); }
-.buffer-row:has(.badge):not(:hover) .leave:not(:focus-visible) { opacity: 0; }
+.buffer-row:has(.badge):not(:hover) .leave:not(:focus-visible) { opacity: 0; pointer-events: none; }
 .me { display: flex; align-items: center; gap: .625rem; padding: .5rem .625rem; background: #0a1220; }
 .me .avatar { width: 2rem; height: 2rem; border-radius: 10px; font-size: .75rem; }
 .me-text { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
@@ -137,7 +137,12 @@ button.quote:hover { color: var(--text); }
 .suggestions code { font-family: var(--mono); color: var(--text); }
 .suggestions code span { color: var(--muted); }
 .join-bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .625rem .875rem; border-radius: var(--radius); background: var(--raised); }
-@media (hover: none) { .message .reply, .leave { opacity: 1; background: none; } .message .reply { top: 0; } }
+@media (hover: none) {
+  .message .reply { opacity: 1; background: none; top: 0; }
+  /* Only the open channel can be left, so a tap never leaves one by accident. */
+  .leave { display: none; }
+  .buffer.active + .leave { display: grid; }
+}
 
 /* ---- members ---- */
 .members section + section { margin-top: 1rem; }

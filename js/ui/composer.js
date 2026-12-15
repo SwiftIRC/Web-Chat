@@ -1,7 +1,8 @@
 // Where you type: commands, completion, replies and drafts.
 import { el, iconButton, scheduled } from './dom.js';
 import { confirmDialog } from './dialog.js';
-import { COMMANDS, parseInput } from '../commands.js';
+import { COMMANDS, parseInput, splitText } from '../commands.js';
+import { MAX_LINE } from '../session.js';
 import { stripFormat } from '../format.js';
 
 const MANY = 5; // a paste longer than this asks first
@@ -90,6 +91,10 @@ export function mount(root, app) {
     if (!text.trim()) return;
     const kept = state();
     const actions = parseInput(text, { target: place.type === 'log' ? null : place.name, isChannel: place.type === 'channel' });
+    // Whatever can't be sent stays in the box to be fixed or tried again.
+    if (store.networks.get(place.networkId).status !== 'online') return app.note('You’re not connected, so that wasn’t sent.');
+    const problem = actions.find(a => a.type === 'error');
+    if (problem) return app.note(problem.text);
     const go = () => {
       app.perform(actions, { replyTo: kept.replyTo?.msgid });
       if (!actions.some(a => a.secret)) kept.sent.push(text.trim());
@@ -98,9 +103,9 @@ export function mount(root, app) {
       showReply();
       app.emit('sent');
     };
-    const messages = actions.filter(a => a.type === 'say').length;
+    const messages = actions.filter(a => a.type === 'say').reduce((n, a) => n + splitText(a.text, MAX_LINE).length, 0);
     if (messages <= MANY) return go();
-    confirmDialog({ title: `Send ${messages} messages?`, text: 'Each line is sent as its own message. Sending a lot at once can get you disconnected.', label: 'Send all', kind: 'primary', run: go });
+    confirmDialog({ title: `Send ${messages} messages?`, text: 'They’ll go out one after another, which can take a while and annoy the channel.', label: 'Send all', kind: 'primary', run: go });
   }
 
   function recall(step) {
@@ -145,6 +150,12 @@ export function mount(root, app) {
     if (place.type !== 'log') app.session?.typing(place.key, box.value && !box.value.startsWith('/') ? 'active' : 'done');
   });
   app.on('reply', message => { if (place) { state().replyTo = message; showReply(); box.focus(); } });
+
+  // Someone else may be next to use this page.
+  app.on('forget', networkId => {
+    for (const id of kept.keys()) if (id.startsWith(`${networkId} `)) kept.delete(id);
+    if (place?.networkId === networkId) { place = null; box.value = ''; }
+  });
 
   // ---- following the open channel ----
 

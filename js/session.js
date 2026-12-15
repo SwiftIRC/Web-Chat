@@ -6,16 +6,23 @@ import { stripFormat } from './format.js';
 
 export const LOG = '*';
 
-const MAX_LINE = 400;         // bytes of text, leaving room for the prefix others see
+export const MAX_LINE = 400;         // bytes of text, leaving room for the prefix others see
 const CONNECT_TIMEOUT = 20_000;
 const SILENCE_LIMIT = 150_000; // the engine pings every minute, so this means it is dead
+const BURST = 5, PACE = 1000;  // messages sent at once, then one per PACE ms
+const MAX_CATCH_UP = 9;       // pages of missed messages fetched after the first
 const TYPING_EVERY = 3000, TYPING_FOR = 6000;
 const RANKS = { q: 5, a: 4, o: 3, h: 2, v: 1 };
 
 // Replies that update the store some other way, so the log does not need them.
 const QUIET = new Set(['004', '005', '221', '315', '324', '329', '331', '332', '333', '346', '347', '348', '349', '352',
   '353', '366', '367', '368', '900', '901', '903', '904', '906']);
+// What the server answers to commands people type. These are quiet otherwise.
+const TYPED = { NAMES: ['353'], WHO: ['352'], TOPIC: ['331', '332', '333'], MODE: ['324', '329', '346', '348', '367'] };
+const TYPED_END = new Set(['305', '306', '315', '318', '323', '331', '333', '347', '349', '366', '368', '369']);
 const JOIN_ERRORS = new Set(['403', '405', '471', '473', '474', '475', '476', '477', '489', '520']);
+
+const CHAT = new Set(['message', 'action', 'notice']);
 
 const lower = text => text.toLowerCase();
 const isChannel = name => name.startsWith('#');
@@ -43,6 +50,11 @@ export function createSession({ network, store, config }) {
   const keys = new Map();     // channel -> key typed with the join
   const typingOut = new Map(); // buffer key -> time last sent
   const typingIn = new Map();  // "buffer nick" -> timer
+  const catchingUp = new Map(); // channel key -> {since, pages}
+  let batchStart = null;        // first line of the history batch being read
+  let typed = null;             // {command, place, until}: the last command typed by hand
+  let outgoing = [], allowance = BURST, pacer;
+  let spares = 0;
   const pending = new Set();  // multi-line replies being collected
 
   const emit = (name, ...args) => [...(listeners[name] ?? [])].map(fn => fn(...args)).includes(true);
@@ -76,6 +88,9 @@ export function createSession({ network, store, config }) {
     clearTimeout(connectTimer);
     clearTimeout(ownedTimer);
     typingOut.clear();
+    catchingUp.clear();
+    typed = null;
+    dropOutgoing();
     for (const request of [...pending]) request.finish();
     for (const b of store.networks.get(id)?.buffers.values() ?? []) {
       if (b.joined || b.typing.length || b.loadingOlder) store.patchBuffer(id, b.key, { joined: false, typing: [], loadingOlder: false });
@@ -102,12 +117,13 @@ export function createSession({ network, store, config }) {
     }
     drop();
     const delay = Math.min(30, 2 ** attempts++);
-    store.patchNetwork(id, { status: 'reconnecting' });
+    store.patchNetwork(id, { status: 'reconnecting', account: null });
     retryTimer = setTimeout(open, delay * 1000);
   }
 
   function open() {
     loggedIn = wantsOldName = false;
+    spares = 0;
     lastHeard = Date.now();
     client = new IRCClient(id, wanted.name, '');
     if (wanted.password) Object.assign(client, { SaslNick: wanted.account, SaslPass: wanted.password });
@@ -177,15 +193,18 @@ export function createSession({ network, store, config }) {
     store.patchNetwork(id, { status: 'online', me: client.Me });
     const entries = [...rejoin.values()];
     const plain = entries.filter(e => !e.includes(' '));
-    if (plain.length) send(`JOIN ${plain.join(',')}`);
+    // Ten at a time keeps each line within what a server accepts.
+    for (let i = 0; i < plain.length; i += 10) send(`JOIN ${plain.slice(i, i + 10).join(',')}`);
     for (const entry of entries) if (entry.includes(' ')) send(`JOIN ${entry}`);
     if (wantsOldName) emit('name-lost', wanted.name);
     finish({ ok: true });
   }
 
-  function nameTaken(nick, text) {
+  // Also covers names services are holding for their owner, which are refused
+  // in the same words as names that can never work.
+  function nameTaken(nick, text, problem = 'name-in-use') {
     if (online()) return add(here(), 'error', { text: `${nick}: ${text}` });
-    if (!wanted.password && !wasOnline) return giveUp('name-in-use', text);
+    if ((!wanted.password && !wasOnline) || ++spares > 5) return giveUp(problem, text);
     wantsOldName = Boolean(wanted.password);
     const spare = `${wanted.name.slice(0, 26)}_${String(10 + Math.floor(Math.random() * 90))}`;
     client.Me = spare;
@@ -216,9 +235,11 @@ export function createSession({ network, store, config }) {
 
   function numeric(code, params) {
     const used = offer(code, params);
-    if (code === '432' && !online()) return giveUp('bad-name', params.at(-1));
+    if (code === '432' && !online()) return nameTaken(params[1], params.at(-1), 'bad-name');
     if (code === '465') return giveUp('banned', params.at(-1));
-    if (used || QUIET.has(code) || code === '433') return;
+    if (used || code === '433') return;
+    if (answerTyped(code, params)) return;
+    if (QUIET.has(code)) return;
     const rest = params.slice(1);
     if (/^[45]/.test(code) && code !== '422') {
       const text = rest.at(-1) ?? '';
@@ -228,6 +249,21 @@ export function createSession({ network, store, config }) {
       return add(here(), 'error', { text: about ? `${about}: ${text}` : text });
     }
     if (code !== '422') log('info', rest.join(' '));
+  }
+
+  /** Shows the answer to a typed command where it was typed. */
+  function answerTyped(code, params) {
+    if (!typed || Date.now() > typed.until || /^[45]/.test(code) || code === '422') return false;
+    const wantedHere = !QUIET.has(code) || TYPED[typed.command]?.includes(code);
+    const { place } = typed;
+    if (TYPED_END.has(code)) typed = null;
+    if (/^(?:315|318|347|349|366|368|369)$/.test(code)) return true;
+    if (!wantedHere) return false;
+    const [, about, ...rest] = params;
+    const text = { 305: params.at(-1), 306: params.at(-1), 331: `${about} has no topic.`, 332: `Topic for ${about}: ${rest[0]}`, 333: null,
+      353: `In ${params.at(-2)}: ${params.at(-1)}` }[code];
+    if (text !== null) add(buffer(place) ? place : LOG, 'info', { text: text ?? params.slice(1).join(' ') });
+    return true;
   }
 
   let ownedTimer;
@@ -343,6 +379,8 @@ export function createSession({ network, store, config }) {
       if (!isMe(nick)) return event(chan, 'join', nick, 'joined', tags);
       const key = lower(chan);
       const first = !buffer(chan);
+      const newest = buffer(chan)?.messages.findLast(m => CHAT.has(m.kind));
+      if (newest) catchingUp.set(key, { since: newest.time, pages: 0 }); else catchingUp.delete(key);
       store.openBuffer(id, chan, 'channel');
       rejoin.set(key, keys.has(key) ? `${chan} ${keys.get(key)}` : chan);
       const canAsk = has('draft/chathistory');
@@ -390,10 +428,32 @@ export function createSession({ network, store, config }) {
       else if (code === '366') refresh(chan);
       else if (code === '352') refreshSoon(chan);
     });
+    on('batch', (_name, { type, lines }) => {
+      if (type !== 'chathistory') return;
+      const tag = name => new RegExp(`^@(?:[^ ]*;)?${name}=([^; ]+)`).exec(lines[0] ?? '')?.[1];
+      batchStart = { msgid: tag('msgid'), time: Date.parse(tag('time')) };
+    });
     on('batchend', ({ type, params, count }) => {
       if (type !== 'chathistory' || !buffer(params[0] ?? '')) return;
+      if (catchUp(params[0], count)) return;
       store.patchBuffer(id, params[0], { loadingOlder: false, ...(count < config.historyPage ? { atStart: true } : {}) });
     });
+  }
+
+  // After a reconnect, keeps asking until the newest message we already had.
+  // Returns true while there is more to come.
+  function catchUp(chan, count) {
+    const key = lower(chan), gap = catchingUp.get(key);
+    if (!gap) return false;
+    const start = batchStart;
+    if (count < config.historyPage || !start?.msgid || !(start.time > gap.since)) { catchingUp.delete(key); return false; }
+    if (gap.pages++ < MAX_CATCH_UP) {
+      send(`CHATHISTORY BEFORE ${buffer(chan).name} msgid=${start.msgid} ${config.historyPage}`);
+      return true;
+    }
+    catchingUp.delete(key);
+    store.addMessage(id, chan, { kind: 'info', time: gap.since + 1, history: true, text: 'Some messages from while you were away are missing here.' });
+    return false;
   }
 
   let refreshing;
@@ -424,8 +484,9 @@ export function createSession({ network, store, config }) {
     send(`JOIN ${entry}`);
   }
 
-  function raw(line) {
+  function raw(line, { typed: byHand = false } = {}) {
     line = oneLine(line);
+    if (byHand) typed = { command: line.split(' ')[0].toUpperCase(), place: here(), until: Date.now() + 10_000 };
     const m = /^JOIN (\S+)(?: (\S+))?/i.exec(line);
     if (m) {
       const given = m[2]?.split(',') ?? [];
@@ -438,17 +499,40 @@ export function createSession({ network, store, config }) {
     send(line);
   }
 
+  // Sending too much at once gets people disconnected, so after a short burst
+  // messages go out one at a time.
+  function pace(deliver, place) {
+    outgoing.push({ deliver, place });
+    pump();
+  }
+  function pump() {
+    while (allowance > 0 && outgoing.length) { allowance--; outgoing.shift().deliver(); }
+    pacer ??= setInterval(() => {
+      allowance = Math.min(BURST, allowance + 1);
+      if (allowance === BURST && !outgoing.length) { clearInterval(pacer); pacer = undefined; } else pump();
+    }, PACE);
+  }
+  function dropOutgoing() {
+    const { length } = outgoing, place = outgoing[0]?.place;
+    outgoing = [];
+    allowance = BURST;
+    clearInterval(pacer);
+    pacer = undefined;
+    if (length) add(buffer(place) ? place : LOG, 'error', { text: `${length} message${length === 1 ? ' wasn’t' : 's weren’t'} sent because the connection was lost.` });
+  }
+
   function say(name, text, { replyTo = null, action = false } = {}) {
     const target = buffer(name)?.name ?? name;
     if (isSecret(`PRIVMSG ${target} :${text}`)) return raw(`PRIVMSG ${target} :${text}`);
     if (!online()) return add(buffer(name) ? name : here(), 'error', { text: 'You’re not connected, so that wasn’t sent.' });
     for (const part of splitText(oneLine(text), MAX_LINE)) {
-      const tags = replyTo && has('message-tags') ? `@+draft/reply=${replyTo} ` : '';
-      send(`${tags}PRIVMSG ${target} :${action ? `\x01ACTION ${part}\x01` : part}`);
-      if (!has('echo-message')) {
+      pace(() => {
+        const tags = replyTo && has('message-tags') ? `@+draft/reply=${replyTo} ` : '';
+        send(`${tags}PRIVMSG ${target} :${action ? `\x01ACTION ${part}\x01` : part}`);
+        if (has('echo-message')) return;
         if (!isChannel(target)) store.openBuffer(id, target, 'dm').atStart = true;
         add(target, action ? 'action' : 'message', { nick: client.Me, text: part, self: true, replyTo });
-      }
+      }, target);
     }
     typingOut.delete(lower(name));
   }
@@ -465,7 +549,7 @@ export function createSession({ network, store, config }) {
   function loadOlder(name) {
     const b = buffer(name);
     if (!b || !b.joined || b.atStart || b.loadingOlder || !has('draft/chathistory')) return;
-    const oldest = b.messages.find(m => ['message', 'action', 'notice'].includes(m.kind));
+    const oldest = b.messages.find(m => CHAT.has(m.kind));
     if (!oldest) return;
     store.patchBuffer(id, b.key, { loadingOlder: true });
     const from = oldest.msgid ? `msgid=${oldest.msgid}` : `timestamp=${new Date(oldest.time).toISOString()}`;

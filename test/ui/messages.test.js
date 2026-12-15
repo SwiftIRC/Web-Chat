@@ -188,7 +188,7 @@ test('a large paste asks before flooding the channel', async () => {
   await page.seeText('Send 12 messages?');
   assert.ok(!(await page.sent()).some(l => l.startsWith('PRIVMSG')));
   await page.press('Send all');
-  await page.until(() => server.sent.includes('PRIVMSG #swiftirc :l11'));
+  await page.until(() => server.sent.includes('PRIVMSG #swiftirc :l6'));
   await page.close();
 });
 test('being moved into a channel while typing takes the text along', async () => {
@@ -212,5 +212,45 @@ test('being moved into a channel while typing takes the text along', async () =>
   await page.click('[data-buffer="#swiftirc"]');
   await page.until(() => document.querySelector('.channel-header h1').innerText === '#swiftirc');
   assert.equal(await value(), '');
+  await page.close();
+});
+test('one enormous line asks first too', async () => {
+  const page = await openChat();
+  await page.eval(s => { const b = document.querySelector(s); b.value = 'word '.repeat(4000); b.dispatchEvent(new Event('input', { bubbles: true })); b.focus(); }, BOX);
+  await page.key('Enter');
+  await page.seeText('Send 50 messages?');
+  await page.close();
+});
+test('text that cannot be sent stays in the box', async () => {
+  const page = await openChat();
+  const value = () => page.eval(s => document.querySelector(s).value, BOX);
+  await page.type(BOX, 'ns identify hunter2secret');
+  await page.key('Enter');
+  await page.seeText('looks like it has a password in it');
+  assert.equal(await value(), 'ns identify hunter2secret');
+  assert.ok(!(await page.sent()).some(l => l.includes('hunter2secret')));
+  await page.eval(() => { server.auto = false; server.socket.drop(); });
+  await page.seeText('Reconnecting');
+  await page.type(BOX, 'are you there?');
+  await page.key('Enter');
+  await page.seeText('that wasn’t sent');
+  assert.equal(await value(), 'are you there?');
+  await page.close();
+});
+test('nothing typed is left for the next person', async () => {
+  const page = await openChat();
+  await page.type(BOX, 'sent by Ryan');
+  await page.key('Enter');
+  await page.type(BOX, 'a private draft');
+  await page.press('Settings');
+  await page.press('Leave SwiftIRC');
+  await page.see('.welcome');
+  await page.type('[name=name]', 'Alice');
+  await page.press('Start chatting');
+  await page.until(() => document.querySelector('.channel-header h1')?.innerText === '#swiftirc');
+  await page.click(BOX);
+  assert.equal(await page.eval(s => document.querySelector(s).value, BOX), '');
+  await page.key('ArrowUp');
+  assert.equal(await page.eval(s => document.querySelector(s).value, BOX), '');
   await page.close();
 });

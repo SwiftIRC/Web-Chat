@@ -467,3 +467,109 @@ test('a name registered during the visit is used when reconnecting', async () =>
   const again = welcome({ login: true });
   assert.ok(again.sent.includes('AUTHENTICATE PLAIN'));
 });
+test('a name being held by services still lets its owner in', async () => {
+  const { session, events } = make();
+  const result = session.connect({ name: 'Ryan', password: 'x' });
+  sock().open();
+  sock().receive(':s 432 * Ryan :Held for registered user');
+  assert.match(sock().sent.at(-1), /^NICK Ryan_\d\d$/);
+  sock().receive(`:s CAP * LS :${CAPS}`, ':s CAP * ACK :sasl', ':s 903 * :ok', ':s 001 Ryan_11 :hi', ':s 422 x :none');
+  assert.equal((await result).ok, true);
+  assert.equal(events.at(-1)[0], 'name-lost');
+});
+test('a name that can never work is given up on', async () => {
+  const { session } = make();
+  const result = session.connect({ name: '9x', password: 'x' });
+  sock().open();
+  for (let i = 0; i < 6; i++) sock().receive(':s 432 * 9x :Erroneous');
+  assert.equal((await result).reason, 'bad-name');
+});
+test('a dropped guest is not shown as logged in', async () => {
+  const { s, net } = await online();
+  s.receive(':s 900 Ryan Ryan!u@h Ryan :You are now logged in as Ryan.');
+  assert.equal(net().account, 'Ryan');
+  s.drop();
+  mock.timers.tick(1000);
+  welcome();
+  assert.equal(net().account, null);
+});
+test('many messages at once are paced, in order', async () => {
+  const { s, session } = await online();
+  for (let i = 0; i < 12; i++) session.send('#a', `m${i}`);
+  const sent = () => s.sent.filter(l => l.startsWith('PRIVMSG')).map(l => l.split(':m')[1]);
+  assert.equal(sent().length, 5);
+  mock.timers.tick(1000);
+  assert.equal(sent().length, 6);
+  for (let i = 0; i < 6; i++) mock.timers.tick(1000);
+  assert.deepEqual(sent(), Array.from({ length: 12 }, (_, i) => String(i)));
+});
+test('messages still waiting when the connection drops are reported', async () => {
+  const { s, session, buffer } = await online();
+  for (let i = 0; i < 8; i++) session.send('#a', `m${i}`);
+  s.drop();
+  assert.match(buffer('#a').messages.at(-1).text, /3 messages weren’t sent/);
+  mock.timers.tick(1000);
+  const again = welcome();
+  mock.timers.tick(5000);
+  assert.ok(!again.sent.some(l => l.startsWith('PRIVMSG')));
+});
+const page = (s, from, count) => {
+  s.receive(':s BATCH +h chathistory #a');
+  for (let i = from; i < from + count; i++) s.receive(`@batch=h;msgid=m${i};time=${new Date(Date.UTC(2023, 0, 1, 0, i)).toISOString()} :n!u@h PRIVMSG #a :old${i}`);
+  s.receive(':s BATCH -h');
+};
+test('everything missed while away is fetched, however long it was', async () => {
+  const { s, texts } = await online();
+  page(s, 0, 50);
+  s.drop();
+  mock.timers.tick(1000);
+  const again = welcome();
+  joined(again, '#a');
+  page(again, 150, 50);
+  assert.equal(again.sent.at(-1), 'CHATHISTORY BEFORE #a msgid=m150 50');
+  page(again, 100, 50);
+  assert.equal(again.sent.at(-1), 'CHATHISTORY BEFORE #a msgid=m100 50');
+  const asked = again.sent.length;
+  page(again, 40, 60);
+  assert.equal(again.sent.length, asked);
+  assert.deepEqual(texts('#a'), Array.from({ length: 200 }, (_, i) => `old${i}`));
+});
+test('a gap too long to fill is marked', async () => {
+  const { s, buffer } = await online();
+  page(s, 0, 50);
+  s.drop();
+  mock.timers.tick(1000);
+  const again = welcome();
+  joined(again, '#a');
+  for (let i = 0; i < 12; i++) page(again, 2000 - i * 50, 50);
+  assert.equal(again.sent.filter(l => l.includes('BEFORE')).length, 9);
+  const gap = buffer('#a').messages.findIndex(m => /missing/.test(m.text));
+  assert.equal(buffer('#a').messages[gap - 1].text, 'old49');
+});
+test('answers to a typed command appear where it was typed', async () => {
+  const { s, session, buffer } = await online();
+  const infos = () => buffer('#a').messages.filter(m => m.kind === 'info').map(m => m.text);
+  session.raw('WHOIS n', { typed: true });
+  s.receive(':s 311 Ryan n user host * :Real Name', ':s 318 Ryan n :End of /WHOIS list.');
+  assert.ok(infos().at(-1).includes('Real Name'));
+  session.raw('NAMES #a', { typed: true });
+  s.receive(':s 353 Ryan = #a :@op n', ':s 366 Ryan #a :End');
+  assert.equal(infos().at(-1), 'In #a: @op n');
+  session.raw('TOPIC #a', { typed: true });
+  s.receive(':s 332 Ryan #a :Hello');
+  assert.equal(infos().at(-1), 'Topic for #a: Hello');
+  session.raw('AWAY :lunch', { typed: true });
+  s.receive(':s 306 Ryan :You have been marked as being away');
+  assert.equal(infos().at(-1), 'You have been marked as being away');
+  const count = infos().length;
+  s.receive(':s 353 Ryan = #a :@op n', ':s 366 Ryan #a :End');
+  assert.equal(infos().length, count);
+});
+test('a long list of channels is rejoined in lines the server accepts', async () => {
+  const { session } = make();
+  const channels = Array.from({ length: 50 }, (_, i) => `#channel-with-a-long-name-${i}`);
+  session.connect({ name: 'Ryan', channels });
+  const lines = welcome().sent.filter(l => l.startsWith('JOIN'));
+  assert.ok(lines.every(l => l.length < 450));
+  assert.deepEqual(lines.flatMap(l => l.slice(5).split(',')), channels);
+});

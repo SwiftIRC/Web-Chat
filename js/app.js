@@ -31,6 +31,7 @@ const app = {
   sessions: new Map(),
   services: new Map(),
   remembered: new Map(), // network id -> last connect options, for this visit only
+  failures: new Map(),   // network id -> why the last connection or login failed
   banners: [],
   chosen: false, // the open channel was picked by hand, not by a join finishing
   channelTools: [], // functions returning {label, run} or null
@@ -56,8 +57,10 @@ const app = {
       const session = createSession({ network, store, config });
       app.sessions.set(id, session);
       if (network.swiftirc) app.services.set(id, createServices(session, { timeout: config.servicesTimeout }));
+      session.on('login-failed', result => { app.failures.set(id, result); app.emit('banners'); });
       app.emit('session', session);
     }
+    app.failures.delete(id);
     const isNew = !app.remembered.has(id);
     const result = await app.sessions.get(id).connect(options);
     if (result.ok && quiet) return result;
@@ -76,18 +79,21 @@ const app = {
 
   forget(id) {
     app.sessions.get(id)?.disconnect();
-    for (const map of [app.sessions, app.services, app.remembered]) map.delete(id);
+    app.emit('forget', id);
+    for (const map of [app.sessions, app.services, app.remembered, app.failures]) map.delete(id);
     store.removeNetwork(id);
   },
-  reconnect(id) {
+  async reconnect(id) {
     const options = app.remembered.get(id);
-    if (options) app.connect(app.networkInfo(id), { ...options, channels: app.savedChannels(id) });
-    else app.addNetwork(id);
+    if (!options) return app.addNetwork(id);
+    const result = await app.connect(app.networkInfo(id), { ...options, channels: app.savedChannels(id) });
+    if (!result.ok && result.reason !== 'cancelled') { app.failures.set(id, result); app.emit('banners'); }
   },
   /** After logging in or registering part way through a visit. */
   rememberLogin(id, login) {
     const options = { ...app.remembered.get(id), ...login };
     app.remembered.set(id, options);
+    app.failures.delete(id);
     app.sessions.get(id).setLogin(login.name, login.password);
     save(app.networkInfo(id), options);
   },
@@ -119,24 +125,27 @@ const app = {
     else if (opened) $(`.show-${opened}`)?.focus();
   },
 
-  /** Carries out what parseInput() returned. */
-  perform(actions, { replyTo } = {}) {
+  /** Tells the user something, in the channel they are looking at. */
+  note(text) {
     const { networkId, bufferKey } = store.active;
-    const session = app.session;
+    store.addMessage(networkId, bufferKey, { kind: 'error', time: Date.now(), text });
+  },
+  /** Carries out what parseInput() returned, once it has no errors. */
+  perform(actions, { replyTo } = {}) {
+    const { session } = app;
     for (const action of actions) {
       switch (action.type) {
         case 'say': case 'action':
           session.send(action.target, action.text, { action: action.type === 'action', replyTo });
           replyTo = undefined; // only the first line of a paste is the reply
           break;
-        case 'raw': session.raw(action.line); break;
+        case 'raw': session.raw(action.line, { typed: true }); break;
         case 'open':
           if (action.target.startsWith('#')) session.join(action.target);
           else app.openChat(action.target);
           break;
         case 'browse': app.browse(); break;
         case 'quit': session.disconnect(action.text); break;
-        case 'error': store.addMessage(networkId, bufferKey, { kind: 'error', time: Date.now(), text: action.text }); break;
       }
     }
   },

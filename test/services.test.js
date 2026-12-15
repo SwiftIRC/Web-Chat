@@ -132,14 +132,16 @@ test('asking for a password reset', async () => {
 });
 test('finishing a password reset confirms, then sets the password', async () => {
   const s = setup();
-  const result = s.services.finishReset('Ryan', 'c0de', 'new-password-1');
+  const confirmed = s.services.confirmReset('Ryan', 'c0de');
   await flush();
   await s.reply('NickServ', 'You are now identified as \x02Ryan\x02. Change your password now using /msg NickServ SET PASSWORD.');
+  assert.equal((await confirmed).ok, true);
+  const result = s.services.setPassword('new-password-1');
   await flush();
   await s.reply('NickServ', 'Password for \x02Ryan\x02 changed.');
   assert.equal((await result).ok, true);
   assert.deepEqual(s.sent, ['PRIVMSG NickServ :CONFIRM RESETPASS Ryan c0de', 'PRIVMSG NickServ :SET PASSWORD new-password-1']);
-  const bad = await ask(x => x.finishReset('Ryan', 'nope', 'new-password-1'), 'NickServ', 'The password reset code you specified for Ryan is incorrect.');
+  const bad = await ask(x => x.confirmReset('Ryan', 'nope'), 'NickServ', 'The password reset code you specified for Ryan is incorrect.');
   assert.equal(bad.result.code, 'bad-code');
   assert.equal(bad.sent.length, 1);
 });
@@ -193,8 +195,13 @@ test('video chat that is off, and switching it on', async () => {
 });
 test('passwords are checked before they are sent', () => {
   assert.equal(checkPassword('correct-horse', 'Ryan'), null);
-  for (const bad of ['short', 'has a space in it', 'Ryan', 'ryanryanryan', '', 'tab\tinpassword']) {
+  for (const bad of ['short', 'has a space in it', 'Ryan', 'ryanryanryan', '', 'tab\tinpassword', 'x'.repeat(51)]) {
     if (bad === 'ryanryanryan') assert.ok(checkPassword(bad, 'RyanRyanRyan'));
     else assert.ok(checkPassword(bad, 'Ryan'), bad);
   }
+});
+test('people named like JavaScript internals are not services', () => {
+  const s = setup();
+  for (const nick of ['constructor', 'toString', '__proto__']) assert.doesNotThrow(() => s.reply(nick, 'hi'));
+  assert.deepEqual(s.claimed, [false, false, false]);
 });
