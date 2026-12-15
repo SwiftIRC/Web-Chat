@@ -34,11 +34,12 @@ test('an unusable name is explained before connecting', async () => {
 });
 test('the website link shows its channels and waits for the button', async () => {
   const page = await openPage(LINK);
-  assert.equal(await page.eval(() => document.querySelector('[name=channels]').value), '#bullshit, #discord, #swiftirc');
+  assert.equal(await page.eval(() => document.querySelector('[name=channels]').value), '#swiftirc, #bullshit, #discord');
   assert.equal(await page.eval(() => server.sockets.length), 0);
   await page.type('[name=name]', 'Ryan');
   await page.press('Start chatting');
-  await page.until(() => server.sent.includes('JOIN #bullshit,#discord,#swiftirc'));
+  await page.until(() => server.sent.includes('JOIN #swiftirc,#bullshit,#discord'));
+  await page.until(() => document.querySelector('.channel-header h1')?.innerText === '#swiftirc');
   assert.equal(await page.eval(() => server.socket.url), 'wss://irc.swiftirc.net:4443');
   await page.close();
 });
@@ -281,4 +282,18 @@ test('suggestions are for SwiftIRC only, and channel keys survive', async () => 
   await page.see('.shell');
   assert.deepEqual(await joinedFirst(page), ['JOIN #b', 'JOIN #club secret']);
   await page.close();
+});
+test('#swiftirc goes first when it is switched on or remembered', async () => {
+  const page = await openPage('', { stored: { ...signedIn(['#mine', '#SwiftIRC']), staySignedIn: false } });
+  assert.equal(await chosen(page), '#SwiftIRC, #mine');
+  await page.press('#swiftirc');
+  assert.equal(await chosen(page), '#mine');
+  await page.press('#help');
+  await page.press('#swiftirc');
+  assert.equal(await chosen(page), '#swiftirc, #mine, #help');
+  await page.close();
+  const back = await openPage('', { server: { password: 'correct-horse' }, stored: signedIn(['#mine', '#swiftirc']) });
+  await back.until(() => document.querySelector('.channel-header h1')?.innerText === '#swiftirc');
+  assert.deepEqual(await joinedFirst(back), ['JOIN #swiftirc,#mine']);
+  await back.close();
 });
