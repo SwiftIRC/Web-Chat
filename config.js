@@ -8,9 +8,12 @@ export const config = {
     network('swiftirc', 'SwiftIRC', 'wss://fiery.swiftirc.net:4443', { swiftirc: true }),
     network('ergo', 'Ergo', 'wss://irc.ergo.chat/webirc'),
     network('ergo-test', 'Ergo Test', 'wss://testnet.ergo.chat/webirc'),
+    network('synirc', 'synIRC', 'wss://irc.synirc.net:7000'),
+    network('skychatz', 'SkyChatz', 'wss://galaxy.skychatz.org:8000'),
     network('hybridirc', 'HybridIRC', 'wss://nexus.hybridirc.com:7002'),
     network('pirateirc', 'PirateIRC', 'wss://webchat.pirateirc.net/webirc'),
-    network('digitalirc', 'DigitalIRC', 'wss://irc-websocket.digitalirc.org:8443'),
+    // Their shared address, irc-websocket.digitalirc.org, sometimes leads to a server with the wrong certificate.
+    network('digitalirc', 'DigitalIRC', 'wss://teacup.digitalirc.org:8443'),
     network('libertacasa', 'LibertaCasa', 'wss://liberta.casa/webirc'),
   ],
   defaultNetwork: 'swiftirc',

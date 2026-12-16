@@ -28,6 +28,10 @@ on a shared address such as `swiftirc.github.io`.
 
 A page served over `https://` can only connect to `wss://` servers. Browsers enforce this.
 
+If your web server sends a `Content-Security-Policy` header, its `connect-src` must allow every network
+in `config.js`, or browsers will block them. `connect-src 'self' wss:` allows them all, and any address
+people type in themselves.
+
 ## Changing it
 
 `config.js` holds the networks, the channel newcomers land in, the channels suggested to them, the help channel and a few limits.

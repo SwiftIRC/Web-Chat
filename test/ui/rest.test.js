@@ -47,6 +47,15 @@ test('a custom address is checked, and a failure keeps the form open', async () 
   await page.seeText('This network has banned your connection. The server said: No web clients here');
   await page.close();
 });
+test('a network this site is not allowed to reach is explained', async () => {
+  // Real sockets, but the browser stops them before they leave.
+  const page = await openPage('', { server: null });
+  await page.eval(() => { document.head.append(Object.assign(document.createElement('meta'), { httpEquiv: 'Content-Security-Policy', content: "connect-src 'self'" })); });
+  await page.type('[name=name]', 'Ryan');
+  await page.press('Start chatting');
+  await page.seeText('127.0.0.1 isn’t set up to connect to fiery.swiftirc.net. Whoever runs this site needs to allow it.');
+  await page.close();
+});
 test('browsing channels', async () => {
   const page = await openChat();
   await page.eval(() => { server.other = words => { if (words[0] === 'LIST') server.receive(':s 322 Ryan #quiet 2 :Shh', ':s 322 Ryan #minecraft 40 :[+nt] Blocks', ':s 323 Ryan :End'); }; });

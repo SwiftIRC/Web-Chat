@@ -133,7 +133,7 @@ export function createSession({ network, store, config }) {
     try {
       client.WSConnect(wanted.name, wanted.url ?? network.url, network.protocol || 'text.ircv3.net');
     } catch {
-      giveUp('bad-address', 'That server address doesn’t work.');
+      giveUp('unreachable', 'That server address doesn’t work.');
     }
   }
 
