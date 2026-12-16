@@ -113,7 +113,7 @@ export function createSession({ network, store, config }) {
   function lost() {
     if (!wasOnline) {
       const why = /\((.*)\)\s*$/.exec(lastError)?.[1] ?? lastError;
-      return why ? giveUp('refused', `The server closed the connection: ${why}`) : giveUp('unreachable', 'The server could not be reached.');
+      return why ? giveUp('refused', `The server closed the connection: ${why}`) : giveUp('unreachable', 'Couldn’t reach the server. Check your connection and try again.');
     }
     drop();
     const delay = Math.min(30, 2 ** attempts++);
@@ -133,7 +133,7 @@ export function createSession({ network, store, config }) {
     try {
       client.WSConnect(wanted.name, wanted.url ?? network.url, network.protocol || 'text.ircv3.net');
     } catch {
-      giveUp('unreachable', 'That server address doesn’t work.');
+      giveUp('bad-address', 'That server address doesn’t work.');
     }
   }
 

@@ -59,5 +59,12 @@ export function installServer(options) {
       if (server.auto) setTimeout(() => this.open(), 0);
     }
   };
+  // What a plain web request to a chat server finds. Set server.answers for one that is up.
+  const realFetch = window.fetch;
+  window.fetch = async (url, ...rest) => {
+    if (new URL(url, location.href).origin === location.origin) return realFetch(url, ...rest);
+    if (!server.answers) throw new TypeError('NetworkError');
+    return {};
+  };
   window.server = server;
 }

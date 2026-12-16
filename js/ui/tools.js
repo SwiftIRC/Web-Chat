@@ -3,7 +3,7 @@
 import { checkPassword } from '../services.js';
 import { el, icon, iconButton } from './dom.js';
 import { accountField, field, openDialog } from './dialog.js';
-import { PROBLEMS, nameProblem } from './welcome.js';
+import { nameProblem, problemText } from './welcome.js';
 
 const ANSWERS = {
   taken: 'That’s already registered.',
@@ -114,7 +114,7 @@ export function install(app) {
           dialog.say('Logging in…', 'info');
           const result = await app.sessions.get(id).login(name, password, account);
           if (result.ok) return app.rememberLogin(id, { name, account, password, staySignedIn: dialog.dialog.querySelector('[name=stay]').checked });
-          dialog.say(PROBLEMS[result.reason] ?? result.text);
+          dialog.say(problemText(result));
           dialog.dialog.querySelector('[name=login-password]').value = '';
           return false;
         },
@@ -190,7 +190,7 @@ export function install(app) {
       if (store.networks.get(id)?.status !== 'online') {
         const guest = `WebGuest${Math.floor(1000 + Math.random() * 9000)}`;
         const result = await app.connect(network, { name: guest, joinNothing: true }, { quiet: true });
-        if (!result.ok) { if (result.reason !== 'cancelled') dialog.say(PROBLEMS[result.reason] ?? result.text); return false; }
+        if (!result.ok) { if (result.reason !== 'cancelled') dialog.say(problemText(result)); return false; }
       }
       const result = await app.services.get(id).requestReset(wantedName, email);
       if (!dialog.dialog.isConnected) return undefined;
@@ -221,7 +221,7 @@ export function install(app) {
         changed = true;
       }
       const connected = await app.connect(network, { name: account, password, url: app.link.url, channels: app.link.channels.length ? app.link.channels : app.savedChannels(id) });
-      if (!connected.ok) { dialog.say(PROBLEMS[connected.reason] ?? connected.text); return false; }
+      if (!connected.ok) { dialog.say(problemText(connected)); return false; }
       finished = true;
       return undefined;
     }

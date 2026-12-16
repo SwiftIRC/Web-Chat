@@ -1,7 +1,7 @@
 // Dialogs that span networks: adding one, browsing channels, and settings.
 import { el } from './dom.js';
 import { accountField, field, openDialog } from './dialog.js';
-import { PROBLEMS, nameProblem } from './welcome.js';
+import { nameProblem, problemText } from './welcome.js';
 import { addressProblem } from '../links.js';
 import { stripFormat } from '../format.js';
 
@@ -34,7 +34,7 @@ export function install(app) {
           if (app.sessions.has(network.id)) { store.setActive(network.id, '*'); return undefined; }
           dialog.say('Connecting…', 'info');
           const result = await app.connect(network, { name, account: input(dialog, 'network-account').value.trim(), password: input(dialog, 'network-password').value, channels: app.savedChannels(network.id) });
-          if (!result.ok) { dialog.say(PROBLEMS[result.reason] ?? result.text); return false; }
+          if (!result.ok) { dialog.say(problemText(result)); return false; }
           app.openNetwork(network.id);
           return undefined;
         },

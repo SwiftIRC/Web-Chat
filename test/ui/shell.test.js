@@ -164,7 +164,7 @@ test('a signed-in visitor who could not connect stays signed in', async () => {
   const page = await openPage('', { server: { password: 'correct-horse', auto: false }, stored: signedIn(['#ours']) });
   await page.until(() => server.sockets.length === 1);
   await page.eval(() => { server.socket.drop(); server.auto = true; });
-  await page.seeText('Couldn’t reach the server');
+  await page.seeText('Couldn’t reach fiery.swiftirc.net.');
   assert.equal(await page.eval(() => document.querySelector('[name=hasAccount]').checked), true);
   await page.press('Start chatting');
   await page.seeText('Logged in as Ryan');

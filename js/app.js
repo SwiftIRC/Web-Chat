@@ -1,6 +1,7 @@
 // Wires the pieces together and owns everything that spans networks.
 import { config } from '../config.js';
 import { parseLink } from './links.js';
+import { whyUnreachable } from './reach.js';
 import { createServices } from './services.js';
 import { createSession, LOG } from './session.js';
 import { createSettings } from './settings.js';
@@ -63,6 +64,7 @@ const app = {
     app.failures.delete(id);
     const isNew = !app.remembered.has(id);
     const result = await app.sessions.get(id).connect(options);
+    if (result.reason === 'unreachable') result.text = await whyUnreachable(options.url ?? network.url);
     if (result.ok && quiet) return result;
     if (result.ok) {
       app.remembered.set(id, options);

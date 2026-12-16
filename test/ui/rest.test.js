@@ -34,8 +34,17 @@ test('a custom address is checked, and a failure keeps the form open', async () 
   await page.press('Connect');
   await page.until(() => server.socket.url === 'wss://irc.example.org');
   await page.eval(() => server.socket.drop());
-  await page.seeText('Couldn’t reach the server');
+  await page.seeText('Couldn’t reach irc.example.org.');
   await page.until(() => document.querySelectorAll('.rail .network').length === 1);
+  await page.eval(() => { server.answers = true; });
+  await page.press('Connect');
+  await page.until(() => server.socket.url === 'wss://irc.example.org' && server.socket.readyState === 0);
+  await page.eval(() => server.socket.drop());
+  await page.seeText('irc.example.org is running, but it refused the connection. It may not accept visitors from 127.0.0.1');
+  await page.press('Connect');
+  await page.until(() => server.socket.readyState === 0);
+  await page.eval(() => { server.socket.open(); server.receive(':s 465 * :No web clients here'); });
+  await page.seeText('This network has banned your connection. The server said: No web clients here');
   await page.close();
 });
 test('browsing channels', async () => {

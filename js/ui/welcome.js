@@ -1,5 +1,6 @@
 // The first thing a visitor sees: pick a name and go.
 import { el } from './dom.js';
+import { stripFormat } from '../format.js';
 import { typedChannels } from '../links.js';
 import { accountField, field } from './dialog.js';
 
@@ -10,14 +11,18 @@ export function nameProblem(name) {
   if (!/^[a-z_\\`^{}|[\]][a-z0-9_\\`^{}|[\]-]*$/i.test(name)) return 'Names can use letters, numbers, _ and -.';
   return null;
 }
-export const PROBLEMS = {
+const PROBLEMS = {
   'bad-password': 'That password didn’t work. Check it and your account name, then try again.',
   'login-unavailable': 'Logging in isn’t available right now. Try again soon, or join as a guest.',
   'name-in-use': 'Someone is using that name. Try another, or log in if it’s yours.',
   'bad-name': 'The server won’t accept that name. Try another.',
   banned: 'This network has banned your connection.',
-  unreachable: 'Couldn’t reach the server. Check your connection and try again.',
 };
+/** What to tell someone whose connection failed, with the server's own words where they help. */
+export function problemText({ reason, text }) {
+  if (!PROBLEMS[reason]) return text;
+  return ['banned', 'bad-name'].includes(reason) && text ? `${PROBLEMS[reason]} The server said: ${stripFormat(text)}` : PROBLEMS[reason];
+}
 
 export function mount(root, app) {
   const { link, config } = app;
@@ -102,7 +107,7 @@ export function mount(root, app) {
     if (result.ok) { if (elements.staySignedIn) elements.staySignedIn.checked = false; return; }
     if (result.reason === 'cancelled') return;
     app.show('welcome');
-    say(PROBLEMS[result.reason] ?? result.text);
+    say(problemText(result));
     if (result.reason === 'bad-password') {
       savedPassword = '';
       elements.password.placeholder = '';
