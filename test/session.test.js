@@ -415,7 +415,7 @@ test('whois, list and bans collect their replies', async () => {
   assert.equal(await missing, null);
   const list = session.list();
   s.receive(':s 321 Ryan Channel :Users', ':s 322 Ryan #a 5 :[+nt] Hi \x02there', ':s 322 Ryan #b 9 :', ':s 323 Ryan :End');
-  assert.deepEqual(await list, [{ name: '#b', users: 9, topic: '' }, { name: '#a', users: 5, topic: 'Hi there' }]);
+  assert.deepEqual(await list, [{ name: '#b', users: 9, topic: '' }, { name: '#a', users: 5, topic: 'Hi \x02there' }]);
   const bans = session.bans('#a');
   s.receive(':s 367 Ryan #a *!*@x op 1700000000', ':s 368 Ryan #a :End');
   assert.deepEqual(await bans, [{ mask: '*!*@x', by: 'op', time: 1700000000000 }]);

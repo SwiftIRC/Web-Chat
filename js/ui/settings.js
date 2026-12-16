@@ -4,6 +4,7 @@ import { accountField, field, openDialog } from './dialog.js';
 import { nameProblem, problemText } from './welcome.js';
 import { addressProblem } from '../links.js';
 import { stripFormat } from '../format.js';
+import { richText } from './text.js';
 
 const MOST = 200; // channels drawn at once
 
@@ -48,14 +49,14 @@ export function install(app) {
     const list = el('div', {}, el('p', {}, 'Loading channels…'));
     const filter = field('Search', { name: 'filter', type: 'search' });
     const dialog = openDialog({ title: 'Browse channels', wide: true, body: [filter, list] });
-    const channels = await session.list();
+    const channels = (await session.list()).map(c => ({ ...c, plain: stripFormat(c.topic).trim() }));
     const draw = () => {
       const wanted = filter.querySelector('input').value.trim().toLowerCase();
-      const found = channels.filter(c => `${c.name} ${c.topic}`.toLowerCase().includes(wanted));
+      const found = channels.filter(c => `${c.name} ${c.plain}`.toLowerCase().includes(wanted));
       const { buffers } = store.networks.get(networkId);
       list.replaceChildren(found.length ? el('ul', { class: 'rows channel-list' }, found.slice(0, MOST).map(c => {
         const joined = buffers.get(c.name.toLowerCase())?.joined;
-        return el('li', {}, el('div', {}, el('strong', {}, c.name), el('span', { class: 'hint' }, ` ${c.users} ${c.users === 1 ? 'person' : 'people'}`), c.topic ? el('p', { class: 'hint' }, c.topic) : null),
+        return el('li', {}, el('div', {}, el('strong', {}, c.name), el('span', { class: 'hint' }, ` ${c.users} ${c.users === 1 ? 'person' : 'people'}`), c.plain ? el('p', { class: 'hint' }, richText(c.topic)) : null),
           el('button', { type: 'button', class: 'button small', 'aria-label': `${joined ? 'Open' : 'Join'} ${c.name}`, onclick() { session.join(c.name); dialog.close(); app.togglePanel(null); } }, joined ? 'Open' : 'Join'));
       })) : el('p', {}, channels.length ? 'Nothing matches that.' : 'The network didn’t list any channels. Try again in a minute.'),
       found.length > MOST ? el('p', { class: 'hint' }, `Showing the ${MOST} busiest of ${found.length}. Search to narrow it down.`) : '');

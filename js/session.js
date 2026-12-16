@@ -596,7 +596,7 @@ export function createSession({ network, store, config }) {
     return collect('LIST', 30_000, (code, params) => {
       if (code === '323') return 'done';
       if (code === '322') {
-        channels.push({ name: params[1], users: Number(params[2]), topic: stripFormat(params[3] ?? '').replace(/^:?\[\+[^\]]*\] ?/, '').trim() });
+        channels.push({ name: params[1], users: Number(params[2]), topic: (params[3] ?? '').replace(/^:?\[\+[^\]]*\] ?/, '').trim() });
         return true;
       }
       return code === '321';

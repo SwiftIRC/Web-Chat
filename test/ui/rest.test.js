@@ -47,6 +47,19 @@ test('a custom address is checked, and a failure keeps the form open', async () 
   await page.seeText('This network has banned your connection. The server said: No web clients here');
   await page.close();
 });
+test('channel topics keep their colours, and are searched by what they say', async () => {
+  const page = await openChat();
+  await page.eval(() => { server.other = words => { if (words[0] === 'LIST') server.receive(':s 322 Ryan #art 9 :[+nt] \x0304,01Re\x02d\x0f paint', ':s 322 Ryan #blank 5 :\x02\x0304\x0f', ':s 322 Ryan #plain 2 :Shh', ':s 323 Ryan :End'); }; });
+  await page.press('Browse channels');
+  await page.seeText('paint');
+  assert.deepEqual(await page.eval(() => [...document.querySelectorAll('.channel-list li:first-child p span')].map(s => [s.textContent, getComputedStyle(s).color, getComputedStyle(s).backgroundColor, s.className])),
+    [['Re', 'rgb(255, 0, 0)', 'rgb(0, 0, 0)', ''], ['d', 'rgb(255, 0, 0)', 'rgb(0, 0, 0)', 'f-bold']]);
+  assert.equal(await page.eval(() => document.querySelectorAll('.channel-list p').length), 2);
+  await page.type('[name=filter]', 'red paint');
+  await page.until(() => document.querySelectorAll('.channel-list li').length === 1);
+  assert.deepEqual(await page.texts('.channel-list strong'), ['#art']);
+  await page.close();
+});
 test('a network this site is not allowed to reach is explained', async () => {
   // Real sockets, but the browser stops them before they leave.
   const page = await openPage('', { server: null });
