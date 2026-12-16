@@ -13,9 +13,9 @@ test('the link swiftirc.net uses today works', () => {
 });
 test('the Web-IRC README links work', () => {
   assert.deepEqual(parse('?perform=/server+-j+%23swiftirc,%23bullshit+wss://fiery.swiftirc.net:4443').channels, ['#swiftirc', '#bullshit']);
-  const libera = parse('?perform=/server+-j+%23libera+wss://web.libera.chat/webirc/websocket/');
-  assert.equal(libera.networkId, 'libera');
-  assert.deepEqual(libera.channels, ['#libera']);
+  const ergo = parse('?perform=/server+-j+%23ergo+wss://irc.ergo.chat/webirc');
+  assert.equal(ergo.networkId, 'ergo');
+  assert.deepEqual(ergo.channels, ['#ergo']);
 });
 test('a link can suggest a name', () => {
   const link = parse('?perform=/server+-i+Ryan+-j+%23a+wss://fiery.swiftirc.net:4443');

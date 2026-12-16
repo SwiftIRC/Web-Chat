@@ -7,7 +7,7 @@ const memory = (initial = {}) => {
   return { data, getItem: k => data[k] ?? null, setItem: (k, v) => { data[k] = v; } };
 };
 const swift = { id: 'swiftirc', name: 'SwiftIRC', url: 'wss://x', protocol: 'p', nick: 'Ryan_away', account: 'Ryan', password: 'hunter2', channels: ['#a'] };
-const other = { ...swift, id: 'libera', password: 'sesame' };
+const other = { ...swift, id: 'ergo', password: 'sesame' };
 
 test('starts with defaults when storage is empty, corrupt, or the wrong shape', () => {
   for (const stored of [undefined, '{nope', '[]', 'null', '{"networks":5,"lastName":{}}', '{"networks":[null,{"id":1}]}']) {

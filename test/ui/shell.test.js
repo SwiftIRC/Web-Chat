@@ -177,7 +177,7 @@ test('a link adds to the channels a guest already had', async () => {
   await page.close();
 });
 test('staying signed in is only offered where it works', async () => {
-  const page = await openPage('?perform=/server+-j+%23libera+wss://web.libera.chat/webirc/websocket/');
+  const page = await openPage('?perform=/server+-j+%23ergo+wss://irc.ergo.chat/webirc');
   await page.click('[name=hasAccount]');
   await page.see('[name=password]');
   assert.equal(await page.visible('[name=staySignedIn]'), false);
@@ -271,7 +271,7 @@ test('choosing no channels joins none', async () => {
   await page.close();
 });
 test('suggestions are for SwiftIRC only, and channel keys survive', async () => {
-  const other = await openPage('?perform=/server+-j+%23libera+wss://web.libera.chat/webirc/websocket/');
+  const other = await openPage('?perform=/server+-j+%23ergo+wss://irc.ergo.chat/webirc');
   await other.see('[name=channels]');
   assert.equal(await other.visible('.suggested'), false);
   await other.close();
@@ -302,7 +302,7 @@ test('the landing page points to the classic client', async () => {
   const page = await openPage();
   assert.deepEqual(await page.eval(() => { const a = document.querySelector('.welcome a'); return a && [a.innerText, a.href]; }), ['Looking for a classic theme?', 'https://client.swiftirc.net/']);
   await page.close();
-  const other = await openPage('?perform=/server+-j+%23libera+wss://web.libera.chat/webirc/websocket/');
+  const other = await openPage('?perform=/server+-j+%23ergo+wss://irc.ergo.chat/webirc');
   assert.equal(await other.eval(() => document.querySelectorAll('.welcome a').length), 0);
   await other.close();
 });

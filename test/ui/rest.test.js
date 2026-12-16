@@ -9,13 +9,13 @@ const stored = page => page.eval(() => localStorage.getItem('Web-Chat.settings')
 test('adding a listed network, with a login that is never saved', async () => {
   const page = await openChat({ server: { password: 'sesame-sesame' } });
   await page.press('Add a network');
-  await page.eval(() => { const s = document.querySelector('[name=network]'); s.value = 'libera'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.eval(() => { const s = document.querySelector('[name=network]'); s.value = 'ergo'; s.dispatchEvent(new Event('change', { bubbles: true })); });
   await page.type('[name=network-password]', 'sesame-sesame');
   await page.press('Connect');
-  await page.until(() => document.querySelector('.network-name').innerText === 'Libera.Chat');
-  assert.equal(await page.eval(() => server.socket.url), 'wss://web.libera.chat/webirc/websocket/');
+  await page.until(() => document.querySelector('.network-name').innerText === 'Ergo');
+  assert.equal(await page.eval(() => server.socket.url), 'wss://irc.ergo.chat/webirc');
   assert.ok(!(await stored(page)).includes('sesame'));
-  assert.ok((await stored(page)).includes('libera'));
+  assert.ok((await stored(page)).includes('ergo'));
   assert.equal(await page.visible('.buffer.help'), false);
   assert.equal(await page.eval(() => document.body.innerText.includes('Keep the name')), false);
   await page.click('[data-network=swiftirc]');
@@ -136,24 +136,24 @@ test('every control has a name and can be reached', async () => {
   await page.close();
 });
 test('a remembered network is offered again', async () => {
-  const page = await openPage('', { stored: { ...SAVED, staySignedIn: false, networks: [...SAVED.networks, { id: 'libera', name: 'Libera.Chat', url: 'wss://web.libera.chat/webirc/websocket/', protocol: 'text.ircv3.net', account: '', password: '', channels: ['#libera'] }] } });
+  const page = await openPage('', { stored: { ...SAVED, staySignedIn: false, networks: [...SAVED.networks, { id: 'ergo', name: 'Ergo', url: 'wss://irc.ergo.chat/webirc', protocol: 'text.ircv3.net', account: '', password: '', channels: ['#ergo'] }] } });
   await page.press('Start chatting');
-  await page.click('[data-network=libera]');
-  assert.equal(await page.eval(() => document.querySelector('[name=network]').value), 'libera');
+  await page.click('[data-network=ergo]');
+  assert.equal(await page.eval(() => document.querySelector('[name=network]').value), 'ergo');
   await page.press('Connect');
-  await page.until(() => server.sent.includes('JOIN #libera'));
+  await page.until(() => server.sent.includes('JOIN #ergo'));
   await page.close();
 });
 test('removing a network forgets it', async () => {
   const page = await openChat();
   await page.press('Add a network');
-  await page.eval(() => { const s = document.querySelector('[name=network]'); s.value = 'libera'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.eval(() => { const s = document.querySelector('[name=network]'); s.value = 'ergo'; s.dispatchEvent(new Event('change', { bubbles: true })); });
   await page.press('Connect');
-  await page.until(() => document.querySelector('.network-name').innerText === 'Libera.Chat');
+  await page.until(() => document.querySelector('.network-name').innerText === 'Ergo');
   await page.press('Settings');
-  await page.press('Remove Libera.Chat');
+  await page.press('Remove Ergo');
   await page.until(() => document.querySelector('.network-name').innerText === 'SwiftIRC');
-  assert.ok(!(await stored(page)).includes('libera'));
+  assert.ok(!(await stored(page)).includes('ergo'));
   await page.close();
 });
 test('closing the tab asks first, but only while connected', async () => {

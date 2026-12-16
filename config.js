@@ -6,14 +6,10 @@ export const config = {
   // `swiftirc` gets the NickServ and ChanServ buttons.
   networks: [
     network('swiftirc', 'SwiftIRC', 'wss://fiery.swiftirc.net:4443', { swiftirc: true }),
-    network('libera', 'Libera.Chat', 'wss://web.libera.chat/webirc/websocket/'),
-    network('unreal', 'Unreal', 'wss://irc.unrealircd.org'),
     network('ergo', 'Ergo', 'wss://irc.ergo.chat/webirc'),
     network('ergo-test', 'Ergo Test', 'wss://testnet.ergo.chat/webirc'),
     network('hybridirc', 'HybridIRC', 'wss://nexus.hybridirc.com:7002'),
-    network('wrnet', 'WRNet', 'wss://irc.wrestlingnewssource.com:8000'),
     network('pirateirc', 'PirateIRC', 'wss://webchat.pirateirc.net/webirc'),
-    network('fleenode', 'fleenode.chat', 'wss://irc.fleenode.chat:8000'),
     network('digitalirc', 'DigitalIRC', 'wss://irc-websocket.digitalirc.org:8443'),
     network('libertacasa', 'LibertaCasa', 'wss://liberta.casa/webirc'),
   ],
